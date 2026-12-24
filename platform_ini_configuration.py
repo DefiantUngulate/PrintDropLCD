@@ -319,13 +319,13 @@ def build_littlefs_and_merge(source, target, env):
     objcopy_path = env.subst("$OBJCOPY")
     if os.name == "nt" and not objcopy_path.lower().endswith(".exe") and os.path.isfile(objcopy_path + ".exe"):
         objcopy_path += ".exe"
+    elif not os.path.isfile(objcopy_path) and os.path.isfile(objcopy_path + ".py"):
+        objcopy_path += ".py"
 
-    if objcopy_path.lower().endswith(".exe"):
-        esptool_prefix = [objcopy_path]
-    else:
-        if not os.path.isfile(objcopy_path) and os.path.isfile(objcopy_path + ".py"):
-            objcopy_path += ".py"
+    if objcopy_path.lower().endswith(".py"):
         esptool_prefix = [env.subst("$PYTHONEXE"), objcopy_path]
+    else:
+        esptool_prefix = [objcopy_path]
    
     merge_cmd = esptool_prefix + [
         "--chip", mcu,
