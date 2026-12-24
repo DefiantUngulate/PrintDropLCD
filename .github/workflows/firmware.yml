@@ -1,21 +1,29 @@
 name: Firmware
 
 on:
-  #  push:
-  #    tags:
-  #      - "v*"
-  #    branches: [main, "feat/**", "feature/**"]
-  #    paths:
-  #      - "src/**"
-  #      - "platformio.ini"
-  #      - "partitions_*.csv"
-  #      - ".github/workflows/firmware.yml"
-  #  pull_request:
-  #    paths:
-  #      - "src/**"
-  #      - "platformio.ini"
-  #      - "partitions_*.csv"
-  #      - ".github/workflows/firmware.yml"
+  # push:
+  #   tags:
+  #     - "v*"
+  #   branches: [main, "feat/**", "feature/**"]
+  #   paths:
+  #     - "src/**"
+  #     - "include/**"
+  #     - "data/**"
+  #     - "boards/**"
+  #     - "platformio.ini"
+  #     - "platform_ini_configuration.py"
+  #     - "partitions_*.csv"
+  #     - ".github/workflows/firmware.yml"
+  # pull_request:
+  #   paths:
+  #     - "src/**"
+  #     - "include/**"
+  #     - "data/**"
+  #     - "boards/**"
+  #     - "platformio.ini"
+  #     - "platform_ini_configuration.py"
+  #     - "partitions_*.csv"
+  #     - ".github/workflows/firmware.yml"
   workflow_dispatch:
 
 permissions:
@@ -41,110 +49,145 @@ jobs:
             ~/.cache/pip
             ~/.platformio
             .pio
-          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini', 'platform_ini_configuration.py', 'boards/*.json') }}
           restore-keys: |
             ${{ runner.os }}-pio-
       - name: Install PlatformIO
         run: |
           pip install -U platformio
           pio --version
-      - name: Build SDIO (printdrop)
-        run: pio run -e printdrop
-      - name: Build SPI (printdrop_spi)
-        run: pio run -e printdrop_spi
-      - name: Build LittleFS (SDIO)
-        run: pio run -e printdrop -t buildfs
-      - name: Build LittleFS (SPI)
-        run: pio run -e printdrop_spi -t buildfs
-      - name: Prepare artifacts
+
+      - name: Resolve version
+        id: ver
+        run: |
+          BASE_VER=$(grep -E '^\s*#define\s+PRINTDROP_VER_BASE\s+' src/printdrop/config.h | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$BASE_VER" ]; then BASE_VER="0.3.0"; fi
+
+          VER="${GITHUB_REF_NAME}"
+          if [[ "$VER" == v* ]]; then
+            CLEAN_VER="${VER#v}"
+          else
+            CLEAN_VER="${BASE_VER}-dev-${GITHUB_SHA::7}"
+            VER="v${CLEAN_VER}"
+          fi
+
+          echo "base_ver=${BASE_VER}" >> $GITHUB_OUTPUT
+          echo "clean_ver=${CLEAN_VER}" >> $GITHUB_OUTPUT
+          echo "tag_ver=${VER}" >> $GITHUB_OUTPUT
+          mkdir -p dist
+
+      # --- 1. Build & Stage LilyGO T-Dongle-S3 (16 MB Flash, LCD + RGB) ---
+      - name: Build LilyGO T-Dongle-S3 SDIO (printdrop)
+        run: pio run -e printdrop -O "board=lilygo-t-dongle-s3"
+
+      - name: Build LilyGO T-Dongle-S3 SPI (printdrop_spi)
+        run: pio run -e printdrop_spi -O "board=lilygo-t-dongle-s3"
+
+      - name: Stage LilyGO T-Dongle-S3 artifacts
+        run: |
+          CLEAN_VER="${{ steps.ver.outputs.clean_ver }}"
+          cp .pio/build/printdrop/firmware.bin dist/printdrop-lilygo-t-dongle-s3-sdio-${CLEAN_VER}.bin
+          cp .pio/build/printdrop_spi/firmware.bin dist/printdrop-lilygo-t-dongle-s3-spi-${CLEAN_VER}.bin
+          cp .pio/build/printdrop/littlefs.bin dist/littlefs-lilygo-t-dongle-s3-${CLEAN_VER}.bin || true
+          cp .pio/build/printdrop_spi/littlefs.bin dist/littlefs-lilygo-t-dongle-s3-spi-${CLEAN_VER}.bin || true
+
+      # --- 2. Build & Stage Kabani ESP32-S3-DevKitC-1 (4 MB Flash) ---
+      - name: Build Kabani 4MB SDIO (printdrop)
+        run: pio run -e printdrop -O "board=kabani-4mb-esp32-s3-devkitc-1"
+
+      - name: Build Kabani 4MB SPI (printdrop_spi)
+        run: pio run -e printdrop_spi -O "board=kabani-4mb-esp32-s3-devkitc-1"
+
+      - name: Stage Kabani 4MB artifacts
+        run: |
+          CLEAN_VER="${{ steps.ver.outputs.clean_ver }}"
+          cp .pio/build/printdrop/firmware.bin dist/printdrop-kabani-4mb-sdio-${CLEAN_VER}.bin
+          cp .pio/build/printdrop_spi/firmware.bin dist/printdrop-kabani-4mb-spi-${CLEAN_VER}.bin
+          cp .pio/build/printdrop/littlefs.bin dist/littlefs-kabani-4mb-${CLEAN_VER}.bin || true
+          cp .pio/build/printdrop_spi/littlefs.bin dist/littlefs-kabani-4mb-spi-${CLEAN_VER}.bin || true
+
+      # --- 3. Package Unified Binaries, OTA JSONs & Web Flasher Manifests ---
+      - name: Prepare release package
         run: |
           set -e
-          mkdir -p dist
-          VER="${GITHUB_REF_NAME}"
-          # fallback version from platformio.ini if not a tag
-          if [[ "$VER" != v* ]]; then VER="0.2.0-dev-${GITHUB_SHA::7}"; fi
-          CLEAN_VER="${VER#v}"
-          echo "Version $CLEAN_VER (ref $GITHUB_REF_NAME)"
-          BOOT_APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n 1)
-          if [ -z "$BOOT_APP0" ]; then BOOT_APP0=$(find ~/.platformio -name boot_app0.bin | head -n 1); fi
-          echo "Using boot_app0: $BOOT_APP0"
-          # Copy raw firmware bins
-          cp .pio/build/printdrop/firmware.bin dist/printdrop-sdio-${CLEAN_VER}.bin
-          cp .pio/build/printdrop_spi/firmware.bin dist/printdrop-spi-${CLEAN_VER}.bin
-          cp .pio/build/printdrop/littlefs.bin dist/littlefs-${CLEAN_VER}.bin || echo "no littlefs"
-          cp .pio/build/printdrop_spi/littlefs.bin dist/littlefs-spi-${CLEAN_VER}.bin || true
-          cp .pio/build/printdrop/partitions.bin dist/partitions-${CLEAN_VER}.bin || true
-          cp .pio/build/printdrop/bootloader.bin dist/bootloader-${CLEAN_VER}.bin || true
-          cp "$BOOT_APP0" dist/boot_app0-${CLEAN_VER}.bin || true
-          # Firmware JSON for SD-card OTA (variant-specific version)
+          BASE_VER="${{ steps.ver.outputs.base_ver }}"
+          CLEAN_VER="${{ steps.ver.outputs.clean_ver }}"
+          VER="${{ steps.ver.outputs.tag_ver }}"
+
+          # Copy all pre-merged unified images generated by platform_ini_configuration.py
+          cp .pio/build/printdrop/*_unified.bin dist/ || true
+          cp .pio/build/printdrop_spi/*_unified.bin dist/ || true
+
+          # Firmware JSON for SD-card OTA
           echo "{\"version\":\"${CLEAN_VER}\"}" > dist/firmware-sdio-${CLEAN_VER}.json
           echo "{\"version\":\"${CLEAN_VER}-spi\"}" > dist/firmware-spi-${CLEAN_VER}.json
-          # Generic firmware.json for convenience (defaults to SDIO variant)
           cp dist/firmware-sdio-${CLEAN_VER}.json dist/firmware-${CLEAN_VER}.json
-          # Create merged full images for initial flash (esptool merge)
-          # ESP32-S3 OTA layout: bootloader 0x0, partitions 0x8000, boot_app0 0xe000, firmware 0x10000, littlefs 0x2B0000
-          pip install esptool
-          # SDIO merged
-          esptool.py --chip esp32s3 merge_bin -o dist/printdrop-sdio-full-${CLEAN_VER}.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 4MB \
-            0x0 .pio/build/printdrop/bootloader.bin \
-            0x8000 .pio/build/printdrop/partitions.bin \
-            0xe000 "$BOOT_APP0" \
-            0x10000 .pio/build/printdrop/firmware.bin \
-            0x2B0000 .pio/build/printdrop/littlefs.bin || echo "merge sdio failed"
-          # SPI merged: use printdrop_spi partitions (same layout, different firmware)
-          cp .pio/build/printdrop/partitions.bin dist/partitions-spi-${CLEAN_VER}.bin || true
-          cp .pio/build/printdrop_spi/bootloader.bin dist/bootloader-spi-${CLEAN_VER}.bin || true
-          cp "$BOOT_APP0" dist/boot_app0-spi-${CLEAN_VER}.bin || true
-          esptool.py --chip esp32s3 merge_bin -o dist/printdrop-spi-full-${CLEAN_VER}.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 4MB \
-            0x0 .pio/build/printdrop_spi/bootloader.bin \
-            0x8000 .pio/build/printdrop_spi/partitions.bin \
-            0xe000 "$BOOT_APP0" \
-            0x10000 .pio/build/printdrop_spi/firmware.bin \
-            0x2B0000 .pio/build/printdrop_spi/littlefs.bin || echo "merge spi failed"
+
           ls -lh dist/
           sha256sum dist/* > dist/SHA256SUMS.txt || true
           cat dist/SHA256SUMS.txt
-          # Prepare manifest for esp-web-tools (optional, hosted via Pages if copied)
+
+          # Prepare ESP Web Tools manifests (referencing the unified binaries at offset 0)
           mkdir -p dist/manifest
-          cat > dist/manifest/manifest-sdio-${CLEAN_VER}.json <<EOF
+          cat > dist/manifest/manifest-lilygo-t-dongle-s3-sdio-${CLEAN_VER}.json <<EOF
           {
-            "name": "PrintDrop SDIO ${CLEAN_VER}",
+            "name": "PrintDropLCD LilyGO T-Dongle-S3 (SDIO) ${CLEAN_VER}",
             "version": "${CLEAN_VER}",
             "builds": [
               {
                 "chipFamily": "ESP32-S3",
                 "parts": [
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/bootloader-${CLEAN_VER}.bin", "offset": 0},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/partitions-${CLEAN_VER}.bin", "offset": 32768},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/boot_app0-${CLEAN_VER}.bin", "offset": 57344},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/printdrop-sdio-${CLEAN_VER}.bin", "offset": 65536},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/littlefs-${CLEAN_VER}.bin", "offset": 28311552}
+                  {"path": "https://github.com{VER}/printdrop_${BASE_VER}_lilygo-t-dongle-s3_unified.bin", "offset": 0}
                 ]
               }
             ]
           }
           EOF
-          cat > dist/manifest/manifest-spi-${CLEAN_VER}.json <<EOF
+
+          cat > dist/manifest/manifest-lilygo-t-dongle-s3-spi-${CLEAN_VER}.json <<EOF
           {
-            "name": "PrintDrop SPI ${CLEAN_VER}",
+            "name": "PrintDropLCD LilyGO T-Dongle-S3 (SPI) ${CLEAN_VER}",
+            "version": "${CLEAN_VER}-spi",
+            "builds": [
+              {
+                "chipFamily": "ESP32-S3",
+                "parts": [
+                  {"path": "https://github.com{VER}/printdrop_${BASE_VER}-spi_lilygo-t-dongle-s3_unified.bin", "offset": 0}
+                ]
+              }
+            ]
+          }
+          EOF
+
+          cat > dist/manifest/manifest-kabani-4mb-sdio-${CLEAN_VER}.json <<EOF
+          {
+            "name": "PrintDropLCD Kabani 4MB (SDIO) ${CLEAN_VER}",
             "version": "${CLEAN_VER}",
             "builds": [
               {
                 "chipFamily": "ESP32-S3",
                 "parts": [
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/bootloader-spi-${CLEAN_VER}.bin", "offset": 0},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/partitions-spi-${CLEAN_VER}.bin", "offset": 32768},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/boot_app0-spi-${CLEAN_VER}.bin", "offset": 57344},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/printdrop-spi-${CLEAN_VER}.bin", "offset": 65536},
-                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/littlefs-${CLEAN_VER}.bin", "offset": 28311552}
+                  {"path": "https://github.com{VER}/printdrop_${BASE_VER}_kabani-4mb-esp32-s3-devkitc-1_unified.bin", "offset": 0}
                 ]
               }
             ]
           }
           EOF
-          cat dist/manifest/*.json
+
+          cat > dist/manifest/manifest-kabani-4mb-spi-${CLEAN_VER}.json <<EOF
+          {
+            "name": "PrintDropLCD Kabani 4MB (SPI) ${CLEAN_VER}",
+            "version": "${CLEAN_VER}-spi",
+            "builds": [
+              {
+                "chipFamily": "ESP32-S3",
+                "parts": [
+                  {"path": "https://github.com{VER}/printdrop_${BASE_VER}-spi_kabani-4mb-esp32-s3-devkitc-1_unified.bin", "offset": 0}
+                ]
+              }
+            ]
+          }
+          EOF
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v6
@@ -157,7 +200,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/*
+            dist/manifest/*
           generate_release_notes: true
           fail_on_unmatched_files: false
         env:
