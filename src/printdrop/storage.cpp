@@ -1,5 +1,10 @@
 #include "storage.h"
 
+#ifdef LCD_DISPLAY
+#include "lcd.h"
+#endif
+
+#include <Arduino.h>
 #include <USB.h>
 #include <USBMSC.h>
 #include <esp32-hal-tinyusb.h>   // TUSB_CLASS_* — not pulled in by USB.h
@@ -67,7 +72,7 @@ volatile bool mediaOffered   = false;
 bool          usbStarted     = false;   // USB.begin() actually ran
 
 // The card is not reliably present. It can fail to answer at boot, and it can
-// stop answering later — measured repeatedly on this hardware, always
+// stop answering later — measured repeatedly on the Kabani hardware, always
 // sdmmc_send_cmd timing out (0x107) with the wiring untouched. Neither case
 // used to recover without a power cycle, and status kept reporting "mounted"
 // while every single read failed. Count failures, give up on the mount when
@@ -251,8 +256,8 @@ void refreshMountIfStale() {
 
 // --- Write protection ------------------------------------------------------
 
-#if USB_READ_ONLY
-// TinyUSB declares this weak and the Arduino core never defines it, so this is
+#if USB_READ_ONLY && (ESP_ARDUINO_VERSION_MAJOR < 3)
+// TinyUSB declares this weak and the Arduino core V2.x never defines it, so this is
 // the entire write-protect switch. MODE SENSE then reports the medium as
 // protected, which makes hosts mount the volume read-only and stop writing
 // metadata to it, and any WRITE10 that arrives regardless is refused with
@@ -268,13 +273,16 @@ extern "C" bool tud_msc_is_writable_cb(uint8_t lun) {
     (void)lun;
     return false;
 }
+#else
+// Handled in startUsb() for Arduino Core v3.x and later
 #endif
 
 // Called from the MSC callbacks, so it must stay cheap and do no recovery work
 // of its own: the TinyUSB task only raises the flag, and poll() acts on it.
 inline void noteTransfer(bool ok) {
     if (ok) { consecutiveErrors = 0; return; }
-    if (++consecutiveErrors >= SD_FAULT_THRESHOLD) busFaulted = true;
+    consecutiveErrors = consecutiveErrors + 1;
+    if (consecutiveErrors >= SD_FAULT_THRESHOLD) busFaulted = true;
 }
 
 // --- USB MSC callbacks -----------------------------------------------------
@@ -421,6 +429,12 @@ bool begin() {
         log("[sd] card reports zero geometry");
         return false;
     }
+#ifdef LCD_DISPLAY
+    // Update LCD telemetry state directly
+    lcd::state.sdMounted = true;
+    lcd::state.sdTotalGB = totalBytes() / (1024.0f * 1024.0f * 1024.0f);
+    lcd::state.sdUsedGB  = usedBytes()  / (1024.0f * 1024.0f * 1024.0f);
+#endif
 
     startUsb();
     return true;
@@ -448,6 +462,9 @@ static void startUsb() {
     msc.onWrite(onWrite);
     msc.onStartStop(onStartStop);
     msc.mediaPresent(true);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    msc.isWritable(!USB_READ_ONLY);		// Handled by overloading tud_msc_is_writable_cb when using Arduino Core v2.x, coded above
+#endif
     mediaOffered = true;
     msc.begin(secCount, secSize);
 
@@ -531,6 +548,11 @@ void refreshHostView() {
     if (!sdMutex) return;
     if (xSemaphoreTake(sdMutex, pdMS_TO_TICKS(5000)) != pdTRUE) return;
     setMedia(false);
+#ifdef LCD_DISPLAY
+    // If host should re-read USB media, we should update the LCD used storage because it probably changed
+    lcd::state.sdUsedGB  = usedBytes()  / (1024.0f * 1024.0f * 1024.0f);
+    lcd::renderNow();
+#endif
     xSemaphoreGive(sdMutex);
     // Give the host time to notice the removal before offering it back.
     // 1500 ms is chosen to survive hosts that poll only every 500-1000 ms

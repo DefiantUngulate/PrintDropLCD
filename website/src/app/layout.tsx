@@ -8,19 +8,19 @@ import { SiteHeader } from "@/components/site-header"
 import "./globals.css"
 
 const siteUrl =
-  process.env.NEXT_SITE_URL ?? "https://kabani-tech.github.io/PrintDrop/"
+  process.env.NEXT_SITE_URL ?? "https://defiantungulate.github.io/PrintDropLCD/"
 
 // Must mirror the basePath logic in next.config.ts: metadata icon paths are
 // emitted verbatim, so they have to carry the repository subpath themselves.
 const basePath =
   process.env.NEXT_BASE_PATH ??
-  (process.env.NODE_ENV === "production" ? "/PrintDrop" : "")
+  (process.env.NODE_ENV === "production" ? "/PrintDropLCD" : "")
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "PrintDrop — a Wi-Fi flash drive for 3D printers",
+  title: "PrintDropLCD — a Wi-Fi flash drive for 3D printers",
   description:
-    "PrintDrop plugs into a 3D printer's USB port and appears as an ordinary flash drive, while also serving a web UI over Wi-Fi. Drop a print job from your desk instead of carrying a USB stick.",
+    "PrintDropLCD plugs into a 3D printer's USB port and appears as an ordinary flash drive, while also serving a web UI over Wi-Fi. Drop a print job from your desk instead of carrying a USB stick.",
   icons: {
     icon: [
       { url: `${basePath}/favicon.ico` },
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   },
   manifest: `${basePath}/site.webmanifest`,
   openGraph: {
-    title: "PrintDrop — a Wi-Fi flash drive for 3D printers",
+    title: "PrintDropLCD — a Wi-Fi flash drive for 3D printers",
     description:
       "Drop a print job from your desk instead of carrying a USB stick to the machine.",
     url: "/",
@@ -41,13 +41,13 @@ export const metadata: Metadata = {
         url: "/og.webp",
         width: 1200,
         height: 630,
-        alt: "PrintDrop — a Wi-Fi flash drive for 3D printers",
+        alt: "PrintDropLCD — a Wi-Fi flash drive for 3D printers",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "PrintDrop",
+    title: "PrintDropLCD",
     description:
       "Drop a print job from your desk instead of carrying a USB stick to the machine.",
     images: ["/og.webp"],

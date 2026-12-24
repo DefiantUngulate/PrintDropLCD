@@ -1,21 +1,21 @@
 name: Firmware
 
 on:
-  push:
-    tags:
-      - "v*"
-    branches: [main, "feat/**", "feature/**"]
-    paths:
-      - "src/**"
-      - "platformio.ini"
-      - "partitions_*.csv"
-      - ".github/workflows/firmware.yml"
-  pull_request:
-    paths:
-      - "src/**"
-      - "platformio.ini"
-      - "partitions_*.csv"
-      - ".github/workflows/firmware.yml"
+  #  push:
+  #    tags:
+  #      - "v*"
+  #    branches: [main, "feat/**", "feature/**"]
+  #    paths:
+  #      - "src/**"
+  #      - "platformio.ini"
+  #      - "partitions_*.csv"
+  #      - ".github/workflows/firmware.yml"
+  #  pull_request:
+  #    paths:
+  #      - "src/**"
+  #      - "platformio.ini"
+  #      - "partitions_*.csv"
+  #      - ".github/workflows/firmware.yml"
   workflow_dispatch:
 
 permissions:
@@ -116,11 +116,11 @@ jobs:
               {
                 "chipFamily": "ESP32-S3",
                 "parts": [
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/bootloader-${CLEAN_VER}.bin", "offset": 0},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/partitions-${CLEAN_VER}.bin", "offset": 32768},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/boot_app0-${CLEAN_VER}.bin", "offset": 57344},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/printdrop-sdio-${CLEAN_VER}.bin", "offset": 65536},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/littlefs-${CLEAN_VER}.bin", "offset": 28311552}
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/bootloader-${CLEAN_VER}.bin", "offset": 0},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/partitions-${CLEAN_VER}.bin", "offset": 32768},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/boot_app0-${CLEAN_VER}.bin", "offset": 57344},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/printdrop-sdio-${CLEAN_VER}.bin", "offset": 65536},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/littlefs-${CLEAN_VER}.bin", "offset": 28311552}
                 ]
               }
             ]
@@ -134,11 +134,11 @@ jobs:
               {
                 "chipFamily": "ESP32-S3",
                 "parts": [
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/bootloader-spi-${CLEAN_VER}.bin", "offset": 0},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/partitions-spi-${CLEAN_VER}.bin", "offset": 32768},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/boot_app0-spi-${CLEAN_VER}.bin", "offset": 57344},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/printdrop-spi-${CLEAN_VER}.bin", "offset": 65536},
-                  {"path": "https://github.com/Akash97p/PrintDrop/releases/download/${VER}/littlefs-${CLEAN_VER}.bin", "offset": 28311552}
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/bootloader-spi-${CLEAN_VER}.bin", "offset": 0},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/partitions-spi-${CLEAN_VER}.bin", "offset": 32768},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/boot_app0-spi-${CLEAN_VER}.bin", "offset": 57344},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/printdrop-spi-${CLEAN_VER}.bin", "offset": 65536},
+                  {"path": "https://github.com/DefiantUngulate/PrintDropLCD/releases/download/${VER}/littlefs-${CLEAN_VER}.bin", "offset": 28311552}
                 ]
               }
             ]

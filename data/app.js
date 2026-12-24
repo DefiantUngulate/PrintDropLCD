@@ -1,10 +1,10 @@
-/* PrintDrop — app.js — vanilla JS, no build step */
+/* PrintDropLCD — app.js — vanilla JS, no build step */
 /* eslint-disable */
 (() => {
   'use strict';
 
   // --- Mock fallback when opened without device (file:// or no /api/status) ---
-  const MOCK_STATUS = {name:"PrintDrop",version:"0.1.0",hostname:"printdrop",ip:"192.168.1.50",ssid:"OfficeWifi",rssi:-52,mode:"sta",card:{present:true,totalBytes:31896633344,usedBytes:8421376000,freeBytes:23475257344},usb:{hostPresent:true,mediaPresent:true},uptimeMs:12345678};
+  const MOCK_STATUS = {name:"PrintDropLCD",version:"0.1.0",hostname:"printdrop",ip:"192.168.1.50",ssid:"OfficeWifi",rssi:-52,mode:"sta",card:{present:true,totalBytes:31896633344,usedBytes:8421376000,freeBytes:23475257344},usb:{hostPresent:true,mediaPresent:true},uptimeMs:12345678};
   const MOCK_FS = {
     "/":[
       {name:"bracket.gcode",dir:false,size:8421376},
@@ -952,7 +952,7 @@
       connectWS();
     }catch(err){
       useMock=true;
-      console.warn('[PrintDrop] /api/status failed — entering mock preview mode', err);
+      console.warn('[PrintDropLCD] /api/status failed — entering mock preview mode', err);
       renderStatus(MOCK_STATUS);
       toast('Preview mode — no device found, showing mock data','warn');
     }

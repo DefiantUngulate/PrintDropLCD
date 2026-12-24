@@ -1,11 +1,11 @@
 import type { NextConfig } from "next"
 
-// GitHub Pages serves the site from a project subpath (…github.io/PrintDrop/),
+// GitHub Pages serves the site from a project subpath (…github.io/PrintDropLCD/),
 // so every URL must carry the repository name when building for production.
 // Local dev runs at the root, where a basePath would only get in the way.
 const basePath =
   process.env.NEXT_BASE_PATH ??
-  (process.env.NODE_ENV === "production" ? "/PrintDrop" : "")
+  (process.env.NODE_ENV === "production" ? "/PrintDropLCD" : "")
 
 const nextConfig: NextConfig = {
   // The whole point is a statically exportable site for GitHub Pages.

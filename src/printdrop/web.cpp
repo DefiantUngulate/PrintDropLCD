@@ -1,5 +1,3 @@
-#include "web.h"
-
 #include <Arduino.h>
 #include <WebServer.h>
 #include <LittleFS.h>
@@ -12,6 +10,7 @@
 #endif
 #include <WiFi.h>
 
+#include "web.h"
 #include "config.h"
 #include "net.h"
 #include "storage.h"
@@ -20,6 +19,10 @@
 #include "ota.h"
 #include "led.h"
 #include <Update.h>
+
+#ifdef LCD_DISPLAY
+#include "lcd.h"
+#endif
 
 namespace web {
 namespace {
@@ -34,6 +37,8 @@ bool   uploadHoldsLock = false;
 String uploadError;
 String uploadName;
 size_t uploadBytes = 0;
+size_t requestSize;									// Will hold HTTP request size for use in accurate upload percentage calculation (pct from v0.2.1 is NOT even close)
+size_t uploadPercent = 0;						// Will hold actual calculated percent of completion unlike pct - new calcs after v0.2.1 may obsolete this...
 // HTTPUpload::totalSize counts bytes received so far, not the expected total,
 // so it cannot answer "how far along is this?". The request's Content-Length
 // can: it overshoots by the multipart preamble and trailer, a few hundred
@@ -142,6 +147,45 @@ const char* contentTypeFor(const String& path) {
     if (path.endsWith(".webp")) return "image/webp";
     if (path.endsWith(".woff2"))return "font/woff2";
     return "text/plain";
+}
+
+//XXX constexpr uint64_t MAX_UPLOAD_SIZE = 4294967295ULL; // Or your custom limit (e.g., 500ULL * 1024 * 1024)
+
+bool isUploadTooLarge() {
+    if (!server.hasHeader("Content-Length")) return false;
+
+    // Keep the String alive in local scope to prevent dangling pointer
+    String headerVal = server.header("Content-Length");
+    headerVal.trim(); 
+    
+    const char* str = headerVal.c_str();
+    if (str[0] == '\0' || str[0] == '-' || str[0] == '+') return true; // Reject empty or signed
+
+    char* end = nullptr;
+    errno = 0;
+    uint64_t len = strtoull(str, &end, 10);
+
+    // Reject overflow, unparsed strings, trailing garbage, or oversized payloads
+    return (errno == ERANGE || end == str || *end != '\0' || len > MAX_UPLOAD_SIZE);
+}
+
+
+
+void rejectOversizedUpload() {
+    uploadError = "File too large";
+    if (uploadFile) {
+        uploadFile.close();
+        if (!uploadName.isEmpty() && SD_FS.exists(uploadName)) SD_FS.remove(uploadName);
+    }
+    if (uploadHoldsLock) { storage::unlock(); uploadHoldsLock = false; }
+    led::setActivity(false);
+    log("[web] Rejected oversized upload");
+
+    server.sendHeader("Connection", "close");
+    sendError(413, uploadError);
+    server.client().flush();
+    delay(10);
+    server.client().stop();
 }
 
 // --- static UI from LittleFS ----------------------------------------------
@@ -423,6 +467,11 @@ void handleUploadData() {
             uploadError = "Authentication required";
             return;
         }
+        // Reject immediately if Content-Length exceeds limit (before locking SD)
+        if (isUploadTooLarge()) {
+            rejectOversizedUpload();
+            return;
+        }
         led::setActivity(true);
         uploadError = "";
         uploadBytes = 0;
@@ -452,9 +501,28 @@ void handleUploadData() {
             storage::unlock();
             uploadHoldsLock = false;
         }
+				requestSize = server.clientContentLength();
+				log("[web] Uploading %s - total HTTP request size: %u bytes", uploadName.c_str(), requestSize);
+#ifdef LCD_DISPLAY
+				// Initialzie LCD display for new file upload
+        lcd::state.uploadPct = 0;
+        lcd::state.uploadSize = requestSize;
+        lcd::state.uploadProgress = 0;
+        lcd::state.lastUploadEndMs = millis();
+        lcd::state.isUploading = true;
+        lcd::state.uploadSuccess = false;
+        lcd::state.uploadFile = uploadName.c_str();
+        lcd::renderNow();
+#endif
+
 
     } else if (up.status == UPLOAD_FILE_WRITE) {
         if (uploadFile && uploadError.isEmpty()) {
+            // Guard against chunked uploads or spoofed Content-Length headers
+            if ((uint64_t)uploadBytes + up.currentSize > MAX_UPLOAD_SIZE) {
+                rejectOversizedUpload();
+                return;
+            }
             if (uploadFile.write(up.buf, up.currentSize) != up.currentSize) {
                 uploadError = "Write failed — card full?";
             } else {
@@ -487,6 +555,17 @@ void handleUploadData() {
                     lastProgressMs = now;
                     ws::broadcastProgress(uploadName, pct, rate, eta);
                 }
+                uploadPercent = (size_t)(((uint64_t)up.totalSize * 100ULL) / requestSize);		// Calculate an almost accurate percentage
+#ifdef LCD_DISPLAY
+                lcd::state.uploadPct = uploadPercent;									// and store in LCD state structure for progress display
+        				lcd::state.uploadProgress = up.totalSize;
+                if ((now - lcd::state.lastUploadEndMs) > 200) {
+//                if ((now - lcd::state.lastUploadEndMs) > 400) {
+                	lcd::state.lastUploadEndMs = now;
+                	lcd::renderNow();
+                }
+#endif
+//DEBUG	log("[web-dbg] %u: %u%% uploading %u bytes of %u",now,(unsigned)uploadPercent,(unsigned)uploadBytes, (unsigned)requestSize);
             }
         }
 
@@ -495,6 +574,16 @@ void handleUploadData() {
         if (uploadHoldsLock) { storage::unlock(); uploadHoldsLock = false; }
         led::setActivity(false);
         if (uploadError.isEmpty()) {
+            uploadPercent = 100;										// Upload is complete but may round down to 99 or up to 100 so force to 100
+#ifdef LCD_DISPLAY
+				    lcd::state.sdUsedGB  = storage::usedBytes()  / (1024.0f * 1024.0f * 1024.0f);
+            lcd::state.uploadPct = 100;							// and store in LCD state structure for progress display
+        		lcd::state.isUploading = false;
+		        lcd::state.uploadSuccess = true;
+        		lcd::state.lastUploadEndMs = millis();	// timestamp file completion for SAVED display timeout
+        		lcd::renderNow();
+#endif
+//DEBUG	log("[web-dbg] %3u%% uploading %u bytes of %u",(unsigned)uploadPercent,(unsigned)uploadBytes, (unsigned)requestSize);
             const uint32_t elapsed = millis() - uploadStartMs;
             const uint32_t rate = elapsed ? (uint32_t)((uint64_t)uploadBytes * 1000ULL / elapsed) : 0;
             log("[web] uploaded %s (%u bytes in %u ms, %u KB/s)", uploadName.c_str(),
@@ -509,10 +598,20 @@ void handleUploadData() {
         if (uploadHoldsLock) { storage::unlock(); uploadHoldsLock = false; }
         led::setActivity(false);
         uploadError = "Upload aborted";
+ 				log("[web] Aborted %s after %u bytes", uploadName.c_str(), (unsigned)uploadBytes);
+
+#ifdef LCD_DISPLAY
+        lcd::state.isUploading = false;
+        lcd::state.uploadSuccess = false;
+        lcd::state.lastUploadEndMs = millis();	// timestamp file completion for ending display timeout
+        lcd::renderNow();
+#endif
     }
 }
 
 void handleUploadDone() {
+    // Avoid sending a second HTTP response if rejectOversizedUpload() already sent 413
+    if (!server.client().connected() && !uploadError.isEmpty()) return;
     if (auth::isRequired() && !auth::checkBasicAuth(server.header("Authorization"))) {
         if (uploadHoldsLock) { storage::unlock(); uploadHoldsLock=false; }
         if (uploadFile) { uploadFile.close(); }
@@ -531,6 +630,9 @@ void handleUploadDone() {
     // 1.5 s pulse still blocks the web task but the response is already out.
     sendJson(200, j);
     storage::refreshHostView();
+#ifdef LCD_DISPLAY
+    lcd::renderNow();
+#endif
 }
 
 // --- API: Wi-Fi ------------------------------------------------------------
@@ -612,7 +714,9 @@ void handleAuthSet() {
 // --- API: OTA --------------------------------------------------------------
 
 String otaError;
+#if 0					//FIXME: author defined but didn't use
 bool   otaHoldsLock = false;
+#endif
 
 void handleOtaStatus() {
     if (!requireAuth()) return;
@@ -674,6 +778,11 @@ void handleOtaUploadData() {
     } else if (up.status == UPLOAD_FILE_ABORTED) {
         ota::abortUpdate();
         otaError = "Upload aborted";
+#ifdef LCD_DISPLAY
+        lcd::state.isUploading = false;
+        lcd::state.uploadPct   = 0;
+        lcd::renderNow();
+#endif
     }
 }
 
@@ -684,12 +793,18 @@ bool begin() {
     ota::begin();
     ws::begin();
     if (!LittleFS.begin(false)) {
+    		led::setError(true);
         log("[web] LittleFS mount failed — run 'pio run -t uploadfs'");
         // Still serve the API so the device is configurable without a UI.
     }
 
+#if 1
+    const char* hdrKeys[] = {"Authorization", "Origin", "Content-Length"};
+    server.collectHeaders(hdrKeys, 3);
+#else
     const char* hdrKeys[] = {"Authorization", "Origin"};
     server.collectHeaders(hdrKeys, 2);
+#endif
 
     server.on("/api/status",    HTTP_GET,  handleStatus);
     server.on("/api/list",      HTTP_GET,  handleList);

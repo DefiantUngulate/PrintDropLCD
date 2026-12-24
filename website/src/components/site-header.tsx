@@ -15,8 +15,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 
-const GITHUB_URL = "https://github.com/Kabani-Tech/PrintDrop"
-const COFFEE_URL = "https://buymeacoffee.com/akash97p"
+const GITHUB_URL = "https://github.com/DefiantUngulate/PrintDropLCD"
+const COFFEE_URL = "https://buymeacoffee.com/DefiantUngulate"
 
 const NAV_LINKS = [
   { href: "/#why", label: "Why" },
@@ -32,7 +32,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false)
   const basePath =
     process.env.NEXT_BASE_PATH ??
-    (process.env.NODE_ENV === "production" ? "/PrintDrop" : "")
+    (process.env.NODE_ENV === "production" ? "/PrintDropLCD" : "")
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -48,7 +48,7 @@ export function SiteHeader() {
             height={26}
             className="rounded-md"
           />
-          PrintDrop
+          PrintDropLCD
         </Link>
 
         <nav
@@ -103,7 +103,7 @@ export function SiteHeader() {
                       height={22}
                       className="rounded-md"
                     />
-                    PrintDrop
+                    PrintDropLCD
                   </span>
                 </SheetTitle>
               </SheetHeader>

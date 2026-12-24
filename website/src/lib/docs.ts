@@ -50,21 +50,21 @@ export const docs: DocDefinition[] = [
     source: "docs/discovery.md",
     slug: "discovery",
     title: "Network discovery",
-    section: "Use PrintDrop",
+    section: "Use PrintDropLCD",
     description: "Find the device with mDNS, LLMNR, or a fixed address.",
   },
   {
     source: "docs/auth.md",
     slug: "authentication",
     title: "Authentication",
-    section: "Use PrintDrop",
+    section: "Use PrintDropLCD",
     description: "Protect the web UI and API with credentials stored in NVS.",
   },
   {
     source: "docs/ota.md",
     slug: "ota",
     title: "OTA updates",
-    section: "Use PrintDrop",
+    section: "Use PrintDropLCD",
     description: "Update firmware over HTTP or from the SD card.",
   },
   {
@@ -96,14 +96,14 @@ export type RenderedDoc = DocDefinition & {
   sourceUrl: string
 }
 
-const repositoryUrl = "https://github.com/Kabani-Tech/PrintDrop"
+const repositoryUrl = "https://github.com/DefiantUngulate/PrintDropLCD"
 const repoRoot = path.resolve(process.cwd(), "..")
 const sourceToSlug = new Map(docs.map((doc) => [doc.source, doc.slug]))
 
 function siteBasePath() {
   return (
     process.env.NEXT_BASE_PATH ??
-    (process.env.NODE_ENV === "production" ? "/PrintDrop" : "")
+    (process.env.NODE_ENV === "production" ? "/PrintDropLCD" : "")
   )
 }
 

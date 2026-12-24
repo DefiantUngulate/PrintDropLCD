@@ -15,10 +15,9 @@ Drop a print job from your desk instead of walking a USB stick to the machine.
 [![UI](https://img.shields.io/badge/UI-LittleFS%20hosted-4B32C3)](data/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-working%20on%20hardware-brightgreen)](docs/)
-[![Issues](https://img.shields.io/github/issues/Akash97p/PrintDrop)](https://github.com/Akash97p/PrintDrop/issues)
-[![Last commit](https://img.shields.io/github/last-commit/Akash97p/PrintDrop)](https://github.com/Akash97p/PrintDrop/commits)
-[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Akash97p)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/akash97p)
+[![Issues](https://img.shields.io/github/issues/DefiantUngulate/PrintDropLCD)](https://github.com/DefiantUngulate/PrintDropLCD/issues)
+[![Last commit](https://img.shields.io/github/last-commit/DefiantUngulate/PrintDropLCD)](https://github.com/DefiantUngulate/PrintDropLCD/commits)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/DefiantUngulate)
 
 </div>
 

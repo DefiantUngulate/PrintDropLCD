@@ -1,19 +1,19 @@
 name: Documentation site
 
 on:
-  push:
-    # Validate the site on dev and feature branches without deploying; deploy
-    # only happens from main (see deploy job condition).
-    branches: [main, dev, "feat/**", "feature/**"]
-    paths:
-      - "website/**"
-      - "docs/**"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "assets/printdrop_banner.webp"
-      - "data/logo.webp"
-      - "scripts/build-site.sh"
-      - ".github/workflows/pages.yml"
+  #  push:
+  #    # Validate the site on dev and feature branches without deploying; deploy
+  #    # only happens from main (see deploy job condition).
+  #    branches: [main, dev, "feat/**", "feature/**"]
+  #    paths:
+  #      - "website/**"
+  #      - "docs/**"
+  #      - "README.md"
+  #      - "CONTRIBUTING.md"
+  #      - "assets/printdrop_banner.webp"
+  #      - "data/logo.webp"
+  #      - "scripts/build-site.sh"
+  #      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:

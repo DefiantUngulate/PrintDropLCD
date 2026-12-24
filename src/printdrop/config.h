@@ -2,11 +2,27 @@
 
 // PrintDrop — build-wide configuration.
 
-#ifndef PRINTDROP_VERSION
-#define PRINTDROP_VERSION "0.0.0-dev"
+// The original author used PRINTDROP_VERSION of format x.y.x or x.y.z-spi
+// for releases and x.y.z-dev or x.y.z-dev-spi for dev versions and defined
+// those in platformio.ini which triggered complete library recompiles every
+// time the version changed.  (The -spi suffix indicated SPI builds, no suffix
+// indicated SDIO builds.)
+//
+// Restructuring the #defines to keep that output format but interact more 
+// easily with the build environment, we use a two stage generation. The build
+// environment extracts PRINTDROP_VER_BASE and adds the appropriate PRINTDROP_VER_SDTYPE text
+// if/when needed (primarily for the unified firmware bin filename) see platform_ini_configuration.py
+//
+#define	PRINTDROP_VER_BASE	"0.3.0"
+#ifndef USE_SDIO
+#define	PRINTDROP_VER_SDTYPE	"-spi"
+#else
+#define	PRINTDROP_VER_SDTYPE	""
 #endif
+// Concatenates the two pieces to produce e.g. "0.2.2rc-spi"
+#define PRINTDROP_VERSION PRINTDROP_VER_BASE PRINTDROP_VER_SDTYPE
 
-#define PRINTDROP_NAME "PrintDrop"
+#define PRINTDROP_NAME "PrintDropLCD"
 
 // ---------------------------------------------------------------------------
 // SD bus selection

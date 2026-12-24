@@ -1,5 +1,8 @@
 #include "ws.h"
 #include <WebSocketsServer.h>
+#ifdef LCD_DISPLAY
+#include "lcd.h"
+#endif
 
 namespace ws {
 namespace {
@@ -8,9 +11,18 @@ WebSocketsServer* server = nullptr;
 
 void onEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
     (void)num; (void)payload; (void)len;
+#ifndef LCD_DISPLAY
     if (type == WStype_CONNECTED) {
         // Push current status on connect (caller should have called broadcastStatus recently)
     }
+#else
+    if (type == WStype_CONNECTED || type == WStype_DISCONNECTED) {
+        if (server) {
+            lcd::state.clientCount = server->connectedClients();
+            lcd::renderNow();
+        }
+    }
+#endif
 }
 
 }  // namespace

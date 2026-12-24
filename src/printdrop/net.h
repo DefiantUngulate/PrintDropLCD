@@ -11,6 +11,10 @@
 
 namespace net {
 
+extern String tzInfo;
+extern String ntpServer1;
+extern String ntpServer2;
+
 struct Config {
     String ssid;
     String password;
@@ -42,5 +46,7 @@ Config config();
 // Persists to NVS. The caller is expected to reboot; the radio has to restart
 // either way and a clean boot avoids half-applied static-IP state.
 bool saveConfig(const Config& cfg);
+bool saveTimeConfig(const String& tz, const String& server1, const String& server2);
+void resetTimeConfig();
 
 }  // namespace net

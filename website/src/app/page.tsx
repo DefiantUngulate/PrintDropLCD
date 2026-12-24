@@ -29,8 +29,8 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 
-const GITHUB_URL = "https://github.com/Kabani-Tech/PrintDrop"
-const COFFEE_URL = "https://buymeacoffee.com/akash97p"
+const GITHUB_URL = "https://github.com/DefiantUngulate/PrintDropLCD"
+const COFFEE_URL = "https://buymeacoffee.com/DefiantUngulate"
 
 const STATS = [
   { value: "1 016", label: "KB/s read over USB — measured" },

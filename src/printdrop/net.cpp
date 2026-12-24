@@ -6,8 +6,20 @@
 #include <Preferences.h>
 
 #include "config.h"
+#include "time.h"
+#include "esp_sntp.h"
+
+#ifdef LCD_DISPLAY
+#include "lcd.h"
+#endif
 
 namespace net {
+
+// Strings to hold timezone and NTP server info
+String tzInfo;
+String ntpServer1;
+String ntpServer2;
+
 namespace {
 
 Preferences prefs;
@@ -25,6 +37,18 @@ void log(const char* fmt, ...) {
     Serial.println(buf);
 }
 
+// Works like prefs.getString *BUT* if the key does not exist, creates it and stores the default
+String getOrInitString(const char* key, const String defaultValue = "") {
+  if (prefs.isKey(key)) {
+    return prefs.getString(key, defaultValue);
+  }
+  
+  prefs.putString(key, defaultValue);
+  Serial.printf("[net] NVS key '%s' initialized to: '%s'\n", key, defaultValue.c_str());
+  return defaultValue;
+}
+
+
 Config load() {
     Config c;
     // Opened read-write: a read-only open of a namespace that does not exist
@@ -39,9 +63,34 @@ Config load() {
     c.gateway   = prefs.getString("gw", "");
     c.mask      = prefs.getString("mask", "255.255.255.0");
     c.dns       = prefs.getString("dns", "");
+		// Need to guard against changing the ntpServer hostnames if SNTP is already running
+		if (esp_sntp_enabled()) {
+			esp_sntp_stop();
+		}
+		// Get NTP/TZ information from NVS, storing the defaults if not existing already
+		tzInfo			= getOrInitString("tzInfo",DEFAULT_TZINFO);	
+		ntpServer1	= getOrInitString("ntpServer1","pool.ntp.org");
+		ntpServer2	= getOrInitString("ntpServer2","time.nist.gov");
     prefs.end();
     if (c.hostname.isEmpty()) c.hostname = DEFAULT_HOSTNAME;
     return c;
+}
+
+void syncTime() {
+  // Sets timezone + starts background NTP sync (defaults to ~1 hour refresh)
+  log("[net] SNTP starting with NTP servers %s and %s and tzInfo=\"%s\"", ntpServer1.c_str(), ntpServer2.c_str(), tzInfo.c_str());
+  configTzTime(tzInfo.c_str(), ntpServer1.c_str(), ntpServer2.c_str());
+
+  struct tm timeinfo;
+  Serial.print("[net] Waiting for NTP sync");
+  // Wait up to ~10 seconds for the first valid timestamp
+  while (!getLocalTime(&timeinfo, 10000)) {
+    Serial.print(".");
+    delay(500);
+  }
+  Serial.print("\n[net] Time synced: ");
+  Serial.print(&timeinfo, "%Y-%m-%d %H:%M:%S (%Z)	");
+  Serial.println(tzInfo);
 }
 
 void startAccessPoint() {
@@ -233,6 +282,13 @@ bool begin() {
         startAccessPoint();
         startMdns(active.hostname);
         startLlmnr(active.hostname);
+#ifdef LCD_DISPLAY
+    		// Update LCD telemetry state directly
+    		//lcd::state.ssid = hostname().c_str();
+    		lcd::state.ssid = currentSsid().c_str();
+    		lcd::state.ip = localIp().toString().c_str();
+    		lcd::renderNow();
+#endif
         return false;
     }
 
@@ -253,6 +309,12 @@ bool begin() {
         startAccessPoint();
         startMdns(active.hostname);
         startLlmnr(active.hostname);
+#ifdef LCD_DISPLAY
+    		// Update LCD telemetry state directly
+    		lcd::state.ssid = currentSsid().c_str();
+    		lcd::state.ip = localIp().toString().c_str();
+    		lcd::renderNow();
+#endif
         return false;
     }
 
@@ -270,8 +332,15 @@ bool begin() {
             active.hostname = free;
         }
     }
+    syncTime();										// Start NTP service to set the realtime clock (RTC)
     startMdns(active.hostname);
     startLlmnr(active.hostname);
+#ifdef LCD_DISPLAY
+    // Update LCD telemetry state directly
+    lcd::state.ssid = active.hostname.c_str();
+    lcd::state.ip = localIp().toString().c_str();
+ 		lcd::renderNow();
+#endif
     log("[net] also at http://%s/ and http://%s.local/ (mDNS+LLMNR)", active.hostname.c_str(), active.hostname.c_str());
     return true;
 }
@@ -301,5 +370,36 @@ bool saveConfig(const Config& cfg) {
     log("[net] configuration saved for \"%s\"", cfg.ssid.c_str());
     return true;
 }
+bool saveTimeConfig(const String& tz, const String& server1, const String& server2) {
+    if (!prefs.begin(kNamespace, false)) return false;
+    tzInfo     = tz;
+    ntpServer1 = server1;
+    ntpServer2 = server2;
+    prefs.putString("tzInfo", tzInfo);
+    prefs.putString("ntpServer1", ntpServer1);
+    prefs.putString("ntpServer2", ntpServer2);
+    prefs.end();
+    log("[net] time config saved: tz=\"%s\", ntp1=\"%s\", ntp2=\"%s\"",
+        tzInfo.c_str(), ntpServer1.c_str(), ntpServer2.c_str());
+
+    if (!apMode && WiFi.status() == WL_CONNECTED) {
+        if (esp_sntp_enabled()) {
+            esp_sntp_stop();
+        }
+        syncTime();
+    }
+    return true;
+}
+
+void resetTimeConfig() {
+    if (!prefs.begin(kNamespace, false)) return;
+    prefs.remove("tzInfo");
+    prefs.remove("ntpServer1");
+    prefs.remove("ntpServer2");
+    prefs.end();
+    log("[net] time config cleared");
+}
+
+
 
 }  // namespace net

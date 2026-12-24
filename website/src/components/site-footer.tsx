@@ -2,8 +2,8 @@ import Link from "next/link"
 
 import { Separator } from "@/components/ui/separator"
 
-const GITHUB_URL = "https://github.com/Kabani-Tech/PrintDrop"
-const COFFEE_URL = "https://buymeacoffee.com/akash97p"
+const GITHUB_URL = "https://github.com/DefiantUngulate/PrintDropLCD"
+const COFFEE_URL = "https://buymeacoffee.com/DefiantUngulate"
 
 const FOOTER_LINKS = [
   { href: "/docs/", label: "Docs" },
