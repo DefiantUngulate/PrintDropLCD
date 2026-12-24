@@ -286,6 +286,9 @@ def build_littlefs_and_merge(source, target, env):
 
     if fs_offset and fs_size and os.path.isdir(data_dir):
         mklittlefs_dir = env.PioPlatform().get_package_dir("tool-mklittlefs")
+        if not mklittlefs_dir:
+            env.PioPlatform().install_package("tool-mklittlefs")
+            mklittlefs_dir = env.PioPlatform().get_package_dir("tool-mklittlefs")
         mklittlefs_exe = os.path.join(
             mklittlefs_dir,
             "mklittlefs.exe" if os.name == "nt" else "mklittlefs",
