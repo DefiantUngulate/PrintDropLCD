@@ -13,7 +13,7 @@
 // environment extracts PRINTDROP_VER_BASE and adds the appropriate PRINTDROP_VER_SDTYPE text
 // if/when needed (primarily for the unified firmware bin filename) see platform_ini_configuration.py
 //
-#define	PRINTDROP_VER_BASE	"0.3.0"
+#define	PRINTDROP_VER_BASE	"0.3.1"
 #ifndef USE_SDIO
 #define	PRINTDROP_VER_SDTYPE	"-spi"
 #else
