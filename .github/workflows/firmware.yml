@@ -1,29 +1,29 @@
 name: Firmware
 
 on:
-  # push:
-  #   tags:
-  #     - "v*"
-  #   branches: [main, "feat/**", "feature/**"]
-  #   paths:
-  #     - "src/**"
-  #     - "include/**"
-  #     - "data/**"
-  #     - "boards/**"
-  #     - "platformio.ini"
-  #     - "platform_ini_configuration.py"
-  #     - "partitions_*.csv"
-  #     - ".github/workflows/firmware.yml"
-  # pull_request:
-  #   paths:
-  #     - "src/**"
-  #     - "include/**"
-  #     - "data/**"
-  #     - "boards/**"
-  #     - "platformio.ini"
-  #     - "platform_ini_configuration.py"
-  #     - "partitions_*.csv"
-  #     - ".github/workflows/firmware.yml"
+  push:
+    tags:
+      - "v*"
+    branches: [main, "feat/**", "feature/**"]
+    paths:
+      - "src/**"
+      - "include/**"
+      - "data/**"
+      - "boards/**"
+      - "platformio.ini"
+      - "platform_ini_configuration.py"
+      - "partitions_*.csv"
+      - ".github/workflows/firmware.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "include/**"
+      - "data/**"
+      - "boards/**"
+      - "platformio.ini"
+      - "platform_ini_configuration.py"
+      - "partitions_*.csv"
+      - ".github/workflows/firmware.yml"
   workflow_dispatch:
 
 permissions:
