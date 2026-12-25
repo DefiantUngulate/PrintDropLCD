@@ -1,10 +1,10 @@
+#ifdef LCD_DISPLAY
 // 
 // If LCD_DISPLAY is defined, then use TFT_eSPI to control it
 //
 #include "lcd.h"
 // Defined in platform_ini_configuration.py based on board ID, e.g. "bootlogo-lilygo-t-dongle-s3.h"
 #include LCD_BOOTLOGO_H
-#ifdef LCD_DISPLAY
 #include <TFT_eSPI.h>
 #include "net.h"
 
@@ -33,12 +33,10 @@ inline MetricStr metric(double value, int decimals = 1) {
     }
     return out;
 }
-#endif
 
 
 namespace lcd {
 	
-#ifdef LCD_DISPLAY
 PortalState state;
 static TFT_eSPI tft = TFT_eSPI();
 static TFT_eSprite spr = TFT_eSprite(&tft);	
@@ -67,10 +65,8 @@ bool isTimeSet() {
   return getLocalTime(&timeinfo, 0); // 0 ms timeout = instant check
 }
 
-#endif
 
 void begin() {
-#ifdef LCD_DISPLAY
 
   // Enable LCD backlight (try HIGH if LOW keeps the screen dark)
   pinMode(TFT_BL, OUTPUT);
@@ -90,11 +86,9 @@ void begin() {
   spr.setColorDepth(16);
   spr.createSprite(160, 80);
   spr.setSwapBytes(true);
-#endif
 
 }
 
-#ifdef LCD_DISPLAY
 void renderNow() {
 
 //DEBUG	Serial.printf("[lcd] renderNow() Zone 1: isUploading=%u %u%% %u %u\n",state.isUploading,(unsigned)state.uploadPct,state.lastUploadEndMs,millis());
@@ -235,7 +229,7 @@ void renderNow() {
 
     spr.pushSprite(0, 0);
 }
-#endif
+
 
 
 
@@ -243,7 +237,6 @@ void renderNow() {
 
 void loop() {
 #if 0
-#ifdef LCD_DISPLAY
     static unsigned long lastTick = 0;
 //    if (millis() - lastTick >= 100) {
     if (millis() - lastTick >= 1000) {
@@ -251,7 +244,7 @@ void loop() {
         renderNow();
     }
 #endif
-#endif
 }		// loop
 
 }  // namespace lcd
+#endif // LCD_DISPAY

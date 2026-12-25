@@ -55,7 +55,7 @@ else:
     env.Exit(1)
 
 # --- 3. Board Pin & Feature Definitions ---
-board_id = env.GetProjectOption("board", "")
+board_id = env.subst("$BOARD")
 
 board_defines = {
     "kabani-4mb-esp32-s3-devkitc-1": [
@@ -144,7 +144,7 @@ board_defines = {
 
 if board_id in board_defines:
     # make #defines for the board ID in string form, and a bootlogo include file for LCD boards
-    # note there's no harm in defining LCD_BOOTLOGO_H even for non-LCD boards since they won't ever compile lcd.cpp anyway
+    # note there's no harm in defining LCD_BOOTLOGO_H even for non-LCD boards since its inclusion and all the rest of lcd.cpp is #ifdef'd out by LCD_DISPLAY anyway
     env.Append(CPPDEFINES=board_defines[board_id] + [
         ("PIO_BOARD_ID", f'\\"{board_id}\\"'),
         ("LCD_BOOTLOGO_H", f'\\"bootlogo-{board_id}.h\\"'),
@@ -159,15 +159,6 @@ if board_id in board_defines:
 
     if ignored_libs:
         env.GetProjectConfig().set(f"env:{env.subst('$PIOENV')}", "lib_ignore", ignored_libs)
-
-    # skip compilation of lcd.cpp for non-LCD boards
-    if "LCD_DISPLAY" not in board_defines[board_id]:
-        src_filter = list(env.GetProjectOption("build_src_filter", ["+<*>"]))
-        src_filter.extend([
-            "-<**/lcd.cpp>",
-        ])
-        env.GetProjectConfig().set(f"env:{env.subst('$PIOENV')}", "build_src_filter", src_filter)
-
 
 else:
     sys.stderr.write(
@@ -193,7 +184,7 @@ if os.path.isfile(main_obj):
             break
 
 # Also delete firmware.bin to force its relink (and LittleFS + unified binary rebuild) if data/ folder changed
-if env.subst("$PIOENV") in ("printdrop", "printdrop_spi"):
+if env.subst("$PIOENV").startswith("printdrop"):
     data_dir = env.subst("$PROJECT_DATA_DIR")
     app_bin_path = os.path.join(env.subst("$BUILD_DIR"), "firmware.bin")
     if os.path.isdir(data_dir) and os.path.isfile(app_bin_path):
@@ -339,5 +330,5 @@ def build_littlefs_and_merge(source, target, env):
         env.Exit(1)
 
 # Register post-action directly on firmware.bin for PrintDrop builds
-if env.subst("$PIOENV") in ("printdrop", "printdrop_spi"):
+if env.subst("$PIOENV").startswith("printdrop"):
     env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", build_littlefs_and_merge)
