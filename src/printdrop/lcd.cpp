@@ -2,6 +2,7 @@
 // 
 // If LCD_DISPLAY is defined, then use TFT_eSPI to control it
 //
+#include "config.h"
 #include "lcd.h"
 // Defined in platform_ini_configuration.py based on board ID, e.g. "bootlogo-lilygo-t-dongle-s3.h"
 #include LCD_BOOTLOGO_H
@@ -223,7 +224,7 @@ void renderNow() {
     		} else {
         	spr.setTextColor(COL_TEXT_MUTED, COL_BG);
     		}
-        spr.drawString("* READY FOR UPLOAD", 4, 70);
+        spr.drawString(PRINTDROP_VERSION " READY FOR UPLOAD", 4, 70);
         state.lastUploadEndMs = 0;
     }
 
