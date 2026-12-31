@@ -91,7 +91,7 @@
     <div class="card upload-card">
       <div class="upload-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
       <h2>Drop files anywhere</h2>
-      <p class="muted">G-code, STL, 3MF — multiple files queued one at a time (~250 KB/s). Your current folder: <code id="uploadPathLabel">/</code></p>
+      <p class="muted">G-code, STL, 3MF — multiple files queued one at a time (~250 KB/s). Your current folder: <code id="uploadPathLabel">/</code><br><span id="uploadLimitText"></span></p>
       <label class="btn btn--primary btn--lg"><input id="fileInput" type="file" multiple hidden> Choose files</label>
       <p class="muted muted--sm">Or drag and drop onto this window</p>
     </div>
@@ -106,7 +106,7 @@
         <h2 class="card__title">Storage</h2>
         <div id="storageBarWrap">
           <div class="progress"><div id="storageBar" class="progress__fill"></div></div>
-          <div class="storage-stats"><span id="storageUsed">—</span><span id="storageFree">— free</span><span id="storageTotal">of —</span></div>
+          <div class="storage-stats"><span id="storageUsed">—</span><span id="storageFree">— free</span><span id="storageTotal">of —</span><br><span id="storageMaxFile"></span></div>
         </div>
         <p id="cardPresentMsg" class="muted muted--sm"></p>
       </div>

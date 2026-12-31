@@ -318,6 +318,13 @@
       sdBox.classList.toggle('hidden', !avail);
       if(avail){ $('#otaSDVer').textContent = s.ota.sdVersion||''; const n=$('#otaSDNotes'); if(n) n.textContent = ''; }
     }
+		// maxUploadBytes hint
+		if (s.card.maxUploadBytes) {
+		  const hint = $('#uploadLimitText'); // Add <span id="uploadLimitText"></span> in your Upload view HTML
+		  if (hint) hint.textContent = `Max file size: ${fmtBytes(s.card.maxUploadBytes)}`;
+		  const stMax = $('#storageMaxFile');
+		  if (stMax) stMax.textContent = `Max file size: ${fmtBytes(s.card.maxUploadBytes)}`;
+		}
     // auth indicator
     if(s.auth && s.auth.required){
       document.documentElement.setAttribute('data-auth','on');
@@ -691,16 +698,36 @@
 
   // --- Upload (XHR for progress) ---
   const queue=[]; let uploading=false;
-  function handleFiles(fileList){
-    if(!fileList||!fileList.length) return;
-    showView('upload');
-    const existing=new Set(entries.map(e=>e.name));
-    [...fileList].forEach(f=>{
-      const dup=existing.has(f.name);
-      addQueueItem(f,dup);
-    });
-    pump();
-  }
+	function handleFiles(fileList) {
+	  if (!fileList || !fileList.length) return;
+
+	  const rawMax = status && status.card && status.card.maxUploadBytes != null
+	    ? status.card.maxUploadBytes
+	    : (status && status.maxUploadBytes != null ? status.maxUploadBytes : null);
+	  const maxBytes = Number(rawMax) > 0 ? Number(rawMax) : null;
+	  const freeBytes = status && status.card ? status.card.freeBytes : null;
+	  const existing = new Set(entries.map(e => e.name));
+	  let accepted = 0;
+	
+	  [...fileList].forEach(f => {
+	    if (maxBytes && f.size > maxBytes) {
+	      toast(`${f.name} is too large (max ${fmtBytes(maxBytes)})`, 'error');
+	      return;
+	    }
+	    if (freeBytes != null && f.size > freeBytes) {
+	      toast(`Not enough SD space for ${f.name} (${fmtBytes(freeBytes)} free)`, 'error');
+	      return;
+	    }
+	    const dup = existing.has(f.name);
+	    addQueueItem(f, dup);
+	    accepted++;
+	  });
+	
+	  if (accepted > 0) {
+	    showView('upload');
+	    pump();
+	  }
+	}
   function addQueueItem(file, duplicate){
     const id=Math.random().toString(36).slice(2);
     const el=document.createElement('div'); el.className='qitem'; el.dataset.id=id;

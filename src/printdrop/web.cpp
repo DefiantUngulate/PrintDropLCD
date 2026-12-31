@@ -149,8 +149,6 @@ const char* contentTypeFor(const String& path) {
     return "text/plain";
 }
 
-//XXX constexpr uint64_t MAX_UPLOAD_SIZE = 4294967295ULL; // Or your custom limit (e.g., 500ULL * 1024 * 1024)
-
 bool isUploadTooLarge() {
     if (!server.hasHeader("Content-Length")) return false;
 
@@ -247,6 +245,7 @@ void handleStatus() {
     j +=   "\"totalBytes\":" + String(total) + ",";
     j +=   "\"usedBytes\":" + String(used) + ",";
     j +=   "\"freeBytes\":" + String(freeB) + ",";
+    j +=   "\"maxUploadBytes\":" + String(MAX_UPLOAD_SIZE) + ",";
     // spiHz kept for backwards compatibility; bus* is canonical on feat/sdio.
     j +=   "\"spiHz\":" + String(storage::spiFrequency()) + ",";
     j +=   "\"busHz\":" + String(storage::busFrequency()) + ",";
