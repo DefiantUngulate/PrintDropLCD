@@ -547,6 +547,7 @@ void unlock() {
 void refreshHostView() {
     if (!sdMutex) return;
     if (xSemaphoreTake(sdMutex, pdMS_TO_TICKS(5000)) != pdTRUE) return;
+    log("[usb] media removed from host");
     setMedia(false);
 #ifdef LCD_DISPLAY
     // If host should re-read USB media, we should update the LCD used storage because it probably changed
