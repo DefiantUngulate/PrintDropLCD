@@ -66,6 +66,83 @@ bool isTimeSet() {
   return getLocalTime(&timeinfo, 0); // 0 ms timeout = instant check
 }
 
+static void drawBootLogo() {
+    const int16_t w = tft.width();
+    const int16_t h = tft.height();
+    const size_t expectedBytes = (size_t)w * (size_t)h * sizeof(uint16_t);
+
+		// If have graphical boot logo, use that and exit
+    if (img_t_bootlogo_size >= expectedBytes) {
+        tft.pushImage(0, 0, w, h, (const uint16_t *)img_t_bootlogo_map);
+        return;
+    }
+
+		// ------------------------------------ Generate text boot "logo" if no graphic -----------------------------------
+    const int16_t halfH = h / 2;
+    tft.fillScreen(COL_BG);
+
+    // --- Top Half (0 .. halfH): "PrintDropLCD" in largest fitting font/scale ---
+    const char* title = PRINTDROP_NAME; // "PrintDropLCD"
+    const uint8_t candidateFonts[] = {4, 2, 1};
+    uint8_t bestFont = 1;
+    uint8_t bestSize = 1;
+    int32_t bestArea = 0;
+
+    for (uint8_t f : candidateFonts) {
+        tft.setTextFont(f);
+        tft.setTextSize(1);
+        int16_t baseW = tft.textWidth(title);
+        int16_t baseH = tft.fontHeight();
+        if (baseW <= 0 || baseH <= 0) continue;
+
+        uint8_t maxScaleW = (w - 2) / baseW;
+        uint8_t maxScaleH = halfH / baseH;
+        uint8_t scale = std::min(maxScaleW, maxScaleH);
+        if (scale >= 1) {
+            int32_t area = (int32_t)(baseW * scale) * (int32_t)(baseH * scale);
+            if (area > bestArea) {
+                bestArea = area;
+                bestFont = f;
+                bestSize = scale;
+            }
+        }
+    }
+
+    tft.setTextFont(bestFont);
+    tft.setTextSize(bestSize);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(COL_TEXT_MAIN, COL_BG);
+    tft.drawString(title, w / 2, halfH / 2);
+
+    // --- Bottom Half (halfH .. h): Board ID on line 1, Version + Build Date on line 2 ---
+    const char* line1 = PIO_BOARD_ID;
+    char line2[48];
+    snprintf(line2, sizeof(line2), "%s  %s", PRINTDROP_VERSION, __DATE__);
+
+    uint8_t subFont = 2;
+    tft.setTextFont(subFont);
+    tft.setTextSize(1);
+    if (tft.textWidth(line1) > (w - 4) || tft.textWidth(line2) > (w - 4) || (tft.fontHeight() * 2 + 2) > halfH) {
+        subFont = 1;
+        tft.setTextFont(subFont);
+    }
+
+    const int16_t lineH = tft.fontHeight();
+    const int16_t gap = std::max<int16_t>(2, (halfH - (lineH * 2)) / 3);
+    const int16_t line1Y = halfH + gap + (lineH / 2);
+    const int16_t line2Y = line1Y + lineH + gap;
+
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(COL_BAR_NORM, COL_BG);
+    tft.drawString(line1, w / 2, line1Y);
+
+    tft.setTextColor(COL_TEXT_MUTED, COL_BG);
+    tft.drawString(line2, w / 2, line2Y);
+
+    // Reset text size to 1 so subsequent rendering is unaffected
+    tft.setTextSize(1);
+}
+
 
 void begin() {
 
@@ -79,70 +156,100 @@ void begin() {
   tft.fillScreen(TFT_BLACK);
   // LVGL uint8_t arrays are little-endian RGB565; swap bytes for SPI pushImage
   tft.setSwapBytes(true);
-
-  // Cast uint8_t* to uint16_t* and draw full-screen (160x80)
-  tft.pushImage(0, 0, 160, 80, (const uint16_t *)img_t_bootlogo_map);
+  
+  drawBootLogo();
 
 	// Setup sprite for off-screen updates
   spr.setColorDepth(16);
-  spr.createSprite(160, 80);
+  spr.createSprite(tft.width(), tft.height());
   spr.setSwapBytes(true);
 
 }
 
 void renderNow() {
+    const int16_t w = spr.width();
+    const int16_t h = spr.height();
+    const int16_t pad = std::max<int16_t>(4, w / 40);
+
+    // Derive proportional vertical zones (matches 160x80: div1Y=39, div2Y=67)
+    const int16_t div1Y  = (h * 39) / 80;
+    const int16_t div2Y  = (h * 67) / 80;
+    const int16_t zone1H = div1Y;
+    const int16_t zone2H = div2Y - div1Y;
+    const int16_t zone3H = h - div2Y;
+
+    // Pick font & scale factor suited to screen dimensions (1x on 160x80, 2x on 320x240)
+    const uint8_t scale   = std::max<uint8_t>(1, std::min<int16_t>(w / 160, h / 80));
+    const uint8_t topFont = (zone1H >= 36 * scale) ? 2 : 1;
+    const uint8_t subFont = (zone2H >= 36 * scale) ? 2 : 1;
 
 //DEBUG	Serial.printf("[lcd] renderNow() Zone 1: isUploading=%u %u%% %u %u\n",state.isUploading,(unsigned)state.uploadPct,state.lastUploadEndMs,millis());
     spr.fillSprite(COL_BG);
+    spr.setTextSize(scale);
 
     // =========================================================================
-    // ZONE 1: NETWORK & CLIENT PILL (y = 0..38)
+    // ZONE 1: NETWORK & CLIENT PILL (0 .. div1Y)
     // =========================================================================
-    spr.setTextFont(2);
+    spr.setTextFont(topFont);
     spr.setTextDatum(TL_DATUM);
 
-    // 1. Full-width SSID on Row 1 (now fits up to 19 chars without clipping)
+    // Exact 160x80 parity: row1Y = 2, row2Y = 20, maxTopChars = 19
+    const int16_t row1Y = (zone1H - (spr.fontHeight() * 2) - (2 * scale)) / 2;
+    const int16_t row2Y = row1Y + spr.fontHeight() + (2 * scale);
+    const int16_t avgTopCharW = std::max<int16_t>(1, spr.textWidth("0"));
+    const int16_t maxTopChars = std::max<int16_t>(19, (w - pad * 2) / avgTopCharW);
+
+    // 1. SSID or URL on Row 1
     if (net::isAccessPoint()) {
-	    spr.setTextColor(COL_BAR_NORM, COL_BG);
-	    spr.drawString(truncateText(state.ssid, 19), 4, 2);
+        spr.setTextColor(COL_BAR_NORM, COL_BG);
+        spr.drawString(truncateText(state.ssid, maxTopChars), pad, row1Y);
     } else {
-	    char urlBuf[64];
-    	snprintf(urlBuf, sizeof(urlBuf), "http://%s", state.ssid.c_str());
-	    spr.setTextColor(COL_TEXT_MAIN, COL_BG);
-	    spr.drawString(truncateText(urlBuf, 19), 4, 2);
+        char urlBuf[64];
+        snprintf(urlBuf, sizeof(urlBuf), "http://%s", state.ssid.c_str());
+        spr.setTextColor(COL_TEXT_MAIN, COL_BG);
+        spr.drawString(truncateText(urlBuf, maxTopChars), pad, row1Y);
     }
 
-    // 2. IP Address on Row 2 (y = 20)
+    // 2. IP Address on Row 2 (exact 160x80 parity: ipX = 26)
     spr.setTextColor(COL_TEXT_MUTED, COL_BG);
-    spr.drawString("IP:", 4, 20);
+    spr.drawString("IP:", pad, row2Y);
+    const int16_t ipX = pad + spr.textWidth("IP: ");
     spr.setTextColor(COL_TEXT_MAIN, COL_BG);
-    spr.drawString(state.ip, 26, 20);
+    spr.drawString(state.ip, ipX, row2Y);
 
-    // 3. Client Count Pill aligned with IP row (x = 116..156, y = 21..35)
-    uint16_t pillColor = (state.clientCount > 0) ? COL_PILL_ON : COL_PILL_OFF;
-    spr.fillRoundRect(142, 21, 14, 15, 3, pillColor);
-
+    // 3. Client Count Pill aligned with IP row (exact 160x80 parity: x=142, y=21, w=14, h=15)
     spr.setTextFont(1);
-    spr.setTextDatum(MC_DATUM);
-    spr.setTextColor(COL_TEXT_MAIN, pillColor);
+    spr.setTextSize(scale);
     char cliBuf[10];
     snprintf(cliBuf, sizeof(cliBuf), "%u", state.clientCount);
-    spr.drawString(cliBuf, 150, 29);
+    const int16_t cliPillW = std::max<int16_t>(14 * scale, spr.textWidth(cliBuf) + 8 * scale);
+    const int16_t cliPillH = spr.fontHeight() + (7 * scale);
+    const int16_t cliPillX = w - pad - cliPillW;
+    const int16_t cliPillY = row2Y + (1 * scale);
+    const uint16_t pillColor = (state.clientCount > 0) ? COL_PILL_ON : COL_PILL_OFF;
 
-    spr.drawFastHLine(4, 39, 152, COL_DIVIDER);
+    spr.fillRoundRect(cliPillX, cliPillY, cliPillW, cliPillH, 3 * scale, pillColor);
+    spr.setTextDatum(MC_DATUM);
+    spr.setTextColor(COL_TEXT_MAIN, pillColor);
+    spr.drawString(cliBuf, cliPillX + ((cliPillW + 1) / 2), cliPillY + ((cliPillH + 1) / 2));
+
+    spr.drawFastHLine(pad, div1Y, w - pad * 2, COL_DIVIDER);
 
     // =========================================================================
-    // ZONE 2: STORAGE OR LIVE UPLOAD PROGRESS BAR (y = 40..66)
+    // ZONE 2: STORAGE OR LIVE UPLOAD PROGRESS BAR (div1Y .. div2Y)
     // =========================================================================
-    spr.setTextFont(1);
+    spr.setTextFont(subFont);
+    spr.setTextSize(scale);
 
     if (!state.sdMounted) {
         spr.setTextDatum(MC_DATUM);
         spr.setTextColor(COL_BAR_CRIT, COL_BG);
-        spr.drawString("! NO SD CARD DETECTED !", 80, 53);
+        spr.drawString("! NO SD CARD DETECTED !", w / 2, div1Y + (zone2H / 2));
     } else {
         uint8_t barPct = 0;
         uint16_t barColor = COL_BAR_NORM;
+        // Exact 160x80 parity: z2TopY = 43
+        const int16_t z2TopY = div1Y + (4 * scale);
 
         if (state.isUploading) {
 //DEBUG	Serial.printf("[lcd] renderNow() Zone 2: isUploading=%u %u%% %u %u\n",state.isUploading,(unsigned)state.uploadPct,state.lastUploadEndMs,millis());
@@ -151,13 +258,14 @@ void renderNow() {
 
             spr.setTextDatum(TL_DATUM);
             spr.setTextColor(COL_RX_ACTIVE, COL_BG);
-            spr.drawString("UPLOADING...", 4, 43);
+            spr.drawString("UPLOADING...", pad, z2TopY);
 
             spr.setTextDatum(TR_DATUM);
             spr.setTextColor(COL_TEXT_MAIN, COL_BG);
             char ratioStr[32];
-            snprintf(ratioStr, sizeof(ratioStr), "%s/%s", metric(state.uploadProgress).c_str(),metric(state.uploadSize).c_str());
-            spr.drawString(ratioStr, 156, 43);
+            snprintf(ratioStr, sizeof(ratioStr), "%s/%s",
+                     metric(state.uploadProgress).c_str(), metric(state.uploadSize).c_str());
+            spr.drawString(ratioStr, w - pad, z2TopY);
         } else {
             if (state.sdTotalGB > 0.01f) {
                 barPct = constrain((uint8_t)((state.sdUsedGB / state.sdTotalGB) * 100.0f), 0, 100);
@@ -169,83 +277,92 @@ void renderNow() {
             spr.setTextColor(COL_TEXT_MAIN, COL_BG);
             char sdBuf[20];
             snprintf(sdBuf, sizeof(sdBuf), "SD %.1f/%.1fG", state.sdUsedGB, state.sdTotalGB);
-            spr.drawString(sdBuf, 4, 43);
+            spr.drawString(sdBuf, pad, z2TopY);
 
-            // SD Mode Pill aligned to the right edge (x = 156), SPI and SDIO 1-bit will be subdued, SDIO 4-bit will be green 
+            // SD Mode Pill aligned to the right edge (exact 160x80 parity: x=156-w, y=41, h=11)
 #ifdef USE_SDIO
             uint16_t modePillColor = (SDMMC_WIDTH > 1) ? COL_PILL_ON : COL_PILL_OFF;
             constexpr char modePillText[] = "SDIO";
 #else
             uint16_t modePillColor = COL_PILL_OFF;
-						constexpr char modePillText[] = "SPI";
+            constexpr char modePillText[] = "SPI";
 #endif
-            int modePillW = spr.textWidth(modePillText) + 6;
-            int modePillH = 11;
-            int modePillX = 156 - modePillW;
-            int modePillY = 41;
+            const int16_t modePillW = spr.textWidth(modePillText) + (6 * scale);
+            const int16_t modePillH = spr.fontHeight() + (3 * scale);
+            const int16_t modePillX = w - pad - modePillW;
+            const int16_t modePillY = div1Y + (2 * scale);
 
-            spr.fillRoundRect(modePillX, modePillY, modePillW, modePillH, 3, modePillColor);
+            spr.fillRoundRect(modePillX, modePillY, modePillW, modePillH, 3 * scale, modePillColor);
             spr.setTextDatum(MC_DATUM);
             spr.setTextColor(COL_TEXT_MAIN, modePillColor);
             spr.drawString(modePillText, modePillX + ((modePillW + 1) / 2), modePillY + ((modePillH + 1) / 2));
         }
 
-        const int barX = 4;
-        const int barY = 55;
-        const int barW = 122;
-        const int barH = 9;
+        // Progress bar + right-aligned percentage label (exact 160x80 parity: barW=122, barY=55, barH=9, pctX=131, pctY=56)
+        char rightPct[6];
+        snprintf(rightPct, sizeof(rightPct), "%u%%", barPct);
+        const int16_t pctGap  = pad + (1 * scale);
+        const int16_t pctColW = spr.textWidth("100%") + pctGap;
+        const int16_t barX    = pad;
+        const int16_t barW    = w - (pad * 2) - pctColW;
+        const int16_t barH    = std::max<int16_t>(9, (zone2H * 9) / 28);
+        const int16_t barY    = div1Y + (zone2H / 2) + (2 * scale);
 
         spr.fillRect(barX, barY, barW, barH, COL_BAR_TRACK);
         spr.drawRect(barX, barY, barW, barH, COL_DIVIDER);
 
-        int fillW = ((barW - 2) * barPct) / 100;
+        const int16_t fillW = ((barW - 2) * barPct) / 100;
         if (fillW > 0) {
             spr.fillRect(barX + 1, barY + 1, fillW, barH - 2, barColor);
         }
 
         spr.setTextDatum(TL_DATUM);
         spr.setTextColor(COL_TEXT_MAIN, COL_BG);
-        char rightPct[6];
-        snprintf(rightPct, sizeof(rightPct), "%u%%", barPct);
-        spr.drawString(rightPct, 131, 56);
+        spr.drawString(rightPct, barX + barW + pctGap, barY + (1 * scale));
     }
 
-    spr.drawFastHLine(4, 67, 152, COL_DIVIDER);
+    spr.drawFastHLine(pad, div2Y, w - pad * 2, COL_DIVIDER);
 
     // =========================================================================
-    // ZONE 3: STATUS TICKER FOOTER (y = 68..79)
+    // ZONE 3: STATUS TICKER FOOTER (div2Y .. h)
     // =========================================================================
-    spr.setTextFont(1);
+    const uint8_t footFont = (zone3H >= 20 * scale) ? 2 : 1;
+    spr.setTextFont(footFont);
+    spr.setTextSize(scale);
     spr.setTextDatum(TL_DATUM);
 
-//DEBUG	Serial.printf("[lcd] renderNow() Zone 3: isUploading=%u %u%% %u %u\n",state.isUploading,(unsigned)state.uploadPct,state.lastUploadEndMs,millis());
+    // Exact 160x80 parity: footY = 70, maxFootChars = 25 (19 for RX, 16 for SAVED/FAILED)
+    const int16_t footY = div2Y + std::max<int16_t>(3, (zone3H - spr.fontHeight()) / 2 + 1);
+    const int16_t avgFootCharW = std::max<int16_t>(1, spr.textWidth("0"));
+    const int16_t maxFootChars = std::max<int16_t>(25, (w - pad * 2) / avgFootCharW);
 
+//DEBUG	Serial.printf("[lcd] renderNow() Zone 3: isUploading=%u %u%% %u %u\n",state.isUploading,(unsigned)state.uploadPct,state.lastUploadEndMs,millis());
     if (state.isUploading) {
         spr.setTextColor(COL_RX_ACTIVE, COL_BG);
-        String rxLine = "^ RX: " + truncateText(state.uploadFile, 19);
-        spr.drawString(rxLine, 4, 70);
+        String rxLine = "^RX:" + truncateText(state.uploadFile, std::max<int16_t>(6, maxFootChars - 6));
+        spr.drawString(rxLine, pad, footY);
     } else if (state.lastUploadEndMs > 0 && (millis() - state.lastUploadEndMs < 1500)) {
-    		if (state.uploadSuccess) {
-    			spr.setTextColor(COL_PILL_ON, COL_BG);
-        	String doneLine = "+ SAVED: " + truncateText(state.uploadFile, 16);
-	        spr.drawString(doneLine, 4, 70);
+        if (state.uploadSuccess) {
+            spr.setTextColor(COL_PILL_ON, COL_BG);
+            String doneLine = "+SAVED:" + truncateText(state.uploadFile, std::max<int16_t>(6, maxFootChars - 9));
+            spr.drawString(doneLine, pad, footY);
         } else {
-    			spr.setTextColor(COL_BAR_CRIT, COL_BG);
-        	String failedLine = "+FAILED: " + truncateText(state.uploadFile, 16);
-          spr.drawString(failedLine, 4, 70);
-      }
+            spr.setTextColor(COL_BAR_CRIT, COL_BG);
+            String failedLine = "+FAILED:" + truncateText(state.uploadFile, std::max<int16_t>(6, maxFootChars - 9));
+            spr.drawString(failedLine, pad, footY);
+        }
     } else {
-    		// Use different colors to indicate valid RTC timestamp or not
-    		if (isTimeSet()) {
-	        spr.setTextColor(COL_PILL_ON, COL_BG);			// valid RTC
-
-    		} else {
-        	spr.setTextColor(COL_TEXT_MUTED, COL_BG);
-    		}
-        spr.drawString(PRINTDROP_VERSION " READY FOR UPLOAD", 4, 70);
+        if (isTimeSet()) {
+            spr.setTextColor(COL_PILL_ON, COL_BG); // valid RTC
+        } else {
+            spr.setTextColor(COL_TEXT_MUTED, COL_BG);
+        }
+        spr.drawString(truncateText(PRINTDROP_VERSION " READY FOR UPLOAD", maxFootChars), pad, footY);
         state.lastUploadEndMs = 0;
     }
 
+    // Reset sprite text size to 1
+    spr.setTextSize(1);
     spr.pushSprite(0, 0);
 }
 
