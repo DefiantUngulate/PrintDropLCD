@@ -170,6 +170,24 @@ void renderNow() {
             char sdBuf[20];
             snprintf(sdBuf, sizeof(sdBuf), "SD %.1f/%.1fG", state.sdUsedGB, state.sdTotalGB);
             spr.drawString(sdBuf, 4, 43);
+
+            // SD Mode Pill aligned to the right edge (x = 156), SPI and SDIO 1-bit will be subdued, SDIO 4-bit will be green 
+#ifdef USE_SDIO
+            uint16_t modePillColor = (SDMMC_WIDTH > 1) ? COL_PILL_ON : COL_PILL_OFF;
+            constexpr char modePillText[] = "SDIO";
+#else
+            uint16_t modePillColor = COL_PILL_OFF;
+						constexpr char modePillText[] = "SPI";
+#endif
+            int modePillW = spr.textWidth(modePillText) + 6;
+            int modePillH = 11;
+            int modePillX = 156 - modePillW;
+            int modePillY = 41;
+
+            spr.fillRoundRect(modePillX, modePillY, modePillW, modePillH, 3, modePillColor);
+            spr.setTextDatum(MC_DATUM);
+            spr.setTextColor(COL_TEXT_MAIN, modePillColor);
+            spr.drawString(modePillText, modePillX + ((modePillW + 1) / 2), modePillY + ((modePillH + 1) / 2));
         }
 
         const int barX = 4;
