@@ -2,6 +2,7 @@
 // 
 // If LCD_DISPLAY is defined, then use TFT_eSPI to control it
 //
+#include <Preferences.h>
 #include "config.h"
 #include "lcd.h"
 // Defined in platform_ini_configuration.py based on board ID, e.g. "bootlogo-lilygo-t-dongle-s3.h"
@@ -41,6 +42,9 @@ namespace lcd {
 PortalState state;
 static TFT_eSPI tft = TFT_eSPI();
 static TFT_eSprite spr = TFT_eSprite(&tft);	
+Preferences prefs;
+
+const char* kNamespace = "printdrop";		// FIXME: this should be common with net.cpp and anything else which touches NVS
 
 // RGB565 Palette
 constexpr uint16_t COL_BG         = 0x0000; // Pure Black
@@ -58,6 +62,28 @@ constexpr uint16_t COL_RX_ACTIVE  = 0x07E0; // Bright Green (Upload RX)
 static String truncateText(const String &str, size_t maxChars) {
     if (str.length() <= maxChars) return str;
     return str.substring(0, maxChars - 2) + "..";
+}
+
+// Works like prefs.getString *BUT* if the key does not exist, creates it and stores the default
+String getOrInitString(const char* key, const String defaultValue = "") {
+  if (prefs.isKey(key)) {
+    return prefs.getString(key, defaultValue);
+  }
+  
+  prefs.putString(key, defaultValue);
+  Serial.printf("[lcd] NVS key '%s' initialized to: '%s'\n", key, defaultValue.c_str());
+  return defaultValue;
+}
+
+// Works like prefs.getUChar *BUT* if the key does not exist, creates it and stores the default
+uint8_t getOrInitUChar(const char* key, const uint8_t defaultValue = 0) {
+  if (prefs.isKey(key)) {
+    return prefs.getUChar(key, defaultValue);
+  }
+  
+  prefs.putUChar(key, defaultValue);
+  Serial.printf("[lcd] NVS key '%s' initialized to: '%d'\n", key, defaultValue);
+  return defaultValue;
 }
 
 // Return TRUE if realtime clock (RTC) has been set
@@ -143,6 +169,83 @@ static void drawBootLogo() {
     tft.setTextSize(1);
 }
 
+void UpdateLCDparamsFromNVS() {
+#if !defined(LCD_ORIENT0) && !defined(LCD_ORIENT1) && !defined(LCD_ORIENT2) && !defined(LCD_ORIENT3)
+    // Fallback: populate all 4 with numeric labels (or flag numeric-only mode)
+    #define LCD_ORIENT0 "0"
+    #define LCD_ORIENT1 "1"
+    #define LCD_ORIENT2 "2"
+    #define LCD_ORIENT3 "3"
+#else
+    // At least one was defined: leave the undefined ones empty so the UI hides them
+    #ifndef LCD_ORIENT0
+        #define LCD_ORIENT0 ""
+    #endif
+    #ifndef LCD_ORIENT1
+        #define LCD_ORIENT1 ""
+    #endif
+    #ifndef LCD_ORIENT2
+        #define LCD_ORIENT2 ""
+    #endif
+    #ifndef LCD_ORIENT3
+        #define LCD_ORIENT3 ""
+    #endif
+#endif
+
+	// Opened read-write: a read-only open of a namespace that does not exist
+	// yet logs an nvs_open NOT_FOUND error on every first boot. Opening for
+	// write creates it silently; nothing is written unless saveConfig runs.
+	prefs.begin(kNamespace, false);
+
+	state.lcdOrient       = getOrInitUChar("lcdOrient",LCD_DEFAULT_ORIENT);
+	state.lcdOrientTxt[0] = getOrInitString("lcdOrientTxt0",LCD_ORIENT0);
+	state.lcdOrientTxt[1] = getOrInitString("lcdOrientTxt1",LCD_ORIENT1);
+	state.lcdOrientTxt[2] = getOrInitString("lcdOrientTxt2",LCD_ORIENT2);
+	state.lcdOrientTxt[3] = getOrInitString("lcdOrientTxt3",LCD_ORIENT3);
+
+	prefs.end();
+	tft.setRotation(state.lcdOrient);
+	tft.fillScreen(TFT_BLACK);
+  Serial.printf("[lcd] parameters: %d, {\"%s\", \"%s\", \"%s\", \"%s\"}\n", 
+  	state.lcdOrient, state.lcdOrientTxt[0].c_str(), state.lcdOrientTxt[1].c_str(), state.lcdOrientTxt[2].c_str(), state.lcdOrientTxt[3].c_str());
+	renderNow();
+}
+
+bool saveLCDconfig(uint8_t lcdOrient, const String& lcdOrientTxt0, const String& lcdOrientTxt1, const String& lcdOrientTxt2, const String& lcdOrientTxt3) {
+	if (!prefs.begin(kNamespace, false)) return false;
+
+	state.lcdOrient       = lcdOrient;
+	state.lcdOrientTxt[0] = lcdOrientTxt0;
+	state.lcdOrientTxt[1] = lcdOrientTxt1;
+	state.lcdOrientTxt[2] = lcdOrientTxt2;
+	state.lcdOrientTxt[3] = lcdOrientTxt3;
+
+	prefs.putUChar("lcdOrient", lcdOrient);
+	prefs.putString("lcdOrientTxt0", lcdOrientTxt0);
+	prefs.putString("lcdOrientTxt1", lcdOrientTxt1);
+	prefs.putString("lcdOrientTxt2", lcdOrientTxt2);
+	prefs.putString("lcdOrientTxt3", lcdOrientTxt3);
+
+	prefs.end();
+	tft.setRotation(state.lcdOrient);
+	tft.fillScreen(TFT_BLACK);
+  Serial.printf("[lcd] orientation: %d, {\"%s\", \"%s\", \"%s\", \"%s\"}\n", lcdOrient, lcdOrientTxt0.c_str(), lcdOrientTxt1.c_str(), lcdOrientTxt2.c_str(), lcdOrientTxt3.c_str());
+	renderNow();
+
+	return true;
+}
+
+void resetLCDconfig() {
+    if (!prefs.begin(kNamespace, false)) return;
+    prefs.remove("lcdOrient");
+    prefs.remove("lcdOrientTxt0");
+    prefs.remove("lcdOrientTxt1");
+    prefs.remove("lcdOrientTxt2");
+    prefs.remove("lcdOrientTxt3");
+    prefs.end();
+    UpdateLCDparamsFromNVS();
+    Serial.printf("[lcd] Orientation reset to defaults\n");
+}
 
 void begin() {
 
@@ -151,8 +254,11 @@ void begin() {
   digitalWrite(TFT_BL, LOW);
 
   tft.init();
-//  tft.setRotation(1); // Landscape (160x80), QWIIC connector down
-  tft.setRotation(3); // Landscape (160x80), QWIIC connector up
+	UpdateLCDparamsFromNVS();
+	tft.setRotation(state.lcdOrient);
+  Serial.printf("[lcd] Orientation set to '%s' (%d)\n", state.lcdOrientTxt[state.lcdOrient].c_str(),state.lcdOrient);
+	
+
   tft.fillScreen(TFT_BLACK);
   // LVGL uint8_t arrays are little-endian RGB565; swap bytes for SPI pushImage
   tft.setSwapBytes(true);

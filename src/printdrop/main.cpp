@@ -68,9 +68,15 @@ static void handleCommand(String line) {
         Serial.println("  passwd <pass>          set password for current user");
         Serial.println("  tz <posix-tz>          set POSIX timezone string");
         Serial.println("  ntp <srv1> [srv2]      set NTP server(s)");
+#ifdef LCD_DISPLAY
+        Serial.println("  lcd <orient> [t0-3]    set LCD orientation & optionally text labels");
+#endif
         Serial.println("  forget                 clear Wi-Fi settings and reboot");
         Serial.println("  clear-auth             reset web auth to defaults");
         Serial.println("  clear-time             clear tz and ntp");
+#ifdef LCD_DISPLAY
+        Serial.println("  clear-lcd              reset LCD orientation and labels to default");
+#endif
         Serial.println("  factory-reset          clear Wi-Fi + auth + time and reboot");
         Serial.println("  reattach               drop off USB and come back");
         Serial.println("  reboot                 restart");
@@ -166,6 +172,81 @@ static void handleCommand(String line) {
         } else {
             Serial.println("failed to save NTP servers");
         }
+#ifdef LCD_DISPLAY
+    } else if (cmd == "lcd") {
+        if (rest.isEmpty()) {
+            Serial.printf("LCD orient: '%s' (%d) {\"%s\", \"%s\", \"%s\", \"%s\"}\n"
+                          "usage: lcd <0-3> [\"<txt0>\" \"<txt1>\" \"<txt2>\" \"<txt3>\"]\n",
+                          lcd::state.lcdOrientTxt[lcd::state.lcdOrient].c_str(),lcd::state.lcdOrient,
+                          lcd::state.lcdOrientTxt[0].c_str(), lcd::state.lcdOrientTxt[1].c_str(),
+                          lcd::state.lcdOrientTxt[2].c_str(), lcd::state.lcdOrientTxt[3].c_str());
+            return;
+        }
+
+        // 1. Parse the leading uint8_t
+        int sp = rest.indexOf(' ');
+        String orientStr = (sp > 0) ? rest.substring(0, sp) : rest;
+        orientStr.trim();
+
+        int orientVal = orientStr.toInt();
+        if (orientVal < 0 || orientVal > 3 || (orientVal == 0 && orientStr != "0")) {
+            Serial.println("error: orientation must be 0..3");
+            return;
+        }
+        uint8_t orient = static_cast<uint8_t>(orientVal);
+
+        // 2. Check if trailing text exists (0 strings case)
+        String tail = (sp > 0) ? rest.substring(sp + 1) : "";
+        tail.trim();
+
+        if (tail.isEmpty()) {
+            if (!lcd::saveLCDconfig(orient,
+                                    lcd::state.lcdOrientTxt[0], lcd::state.lcdOrientTxt[1],
+                                    lcd::state.lcdOrientTxt[2], lcd::state.lcdOrientTxt[3])) {
+                Serial.println("error: failed to save LCD config to NVS");
+                return;
+            }
+            Serial.printf("lcd orient set to %u\n", orient);
+            return;
+        }
+
+        // 3. Strictly parse 4 quoted strings (no unquoted text before, between, or after)
+        String txt[4];
+        int pos = 0;
+        for (int i = 0; i < 4; i++) {
+            while (pos < tail.length() && isspace(tail[pos])) {
+                pos++;
+            }
+            if (pos >= tail.length() || tail[pos] != '"') {
+                Serial.println("error: expected either 0 strings or 4 quoted strings");
+                return;
+            }
+            int q2 = tail.indexOf('"', pos + 1);
+            if (q2 < 0) {
+                Serial.printf("error: missing closing quote for string %d\n", i);
+                return;
+            }
+            txt[i] = tail.substring(pos + 1, q2);
+            pos = q2 + 1;
+        }
+
+        // 4. Ensure nothing extra remains after the 4th string
+        while (pos < tail.length() && isspace(tail[pos])) {
+            pos++;
+        }
+        if (pos != tail.length()) {
+            Serial.println("error: unexpected trailing arguments (expected 0 or 4 quoted strings)");
+            return;
+        }
+
+        // 5. Save orientation and all 4 labels to NVS and apply rotation
+        if (!lcd::saveLCDconfig(orient, txt[0], txt[1], txt[2], txt[3])) {
+            Serial.println("error: failed to save LCD config to NVS");
+            return;
+        }
+        Serial.printf("lcd orient set to %u (\"%s\", \"%s\", \"%s\", \"%s\")\n",
+                      orient, txt[0].c_str(), txt[1].c_str(), txt[2].c_str(), txt[3].c_str());
+#endif
     } else if (cmd == "forget") {
         net::Config c;
         net::saveConfig(c);
@@ -198,6 +279,11 @@ static void handleCommand(String line) {
         Serial.println("time settings reset to defaults, restarting");
         delay(300); ESP.restart();
 
+#ifdef LCD_DISPLAY
+    } else if (cmd == "clear-lcd") {
+        lcd::resetLCDconfig();
+        Serial.println("LCD settings reset to defaults");
+#endif
     } else if (cmd == "factory-reset") {
         net::Config c; net::saveConfig(c);
         net::resetTimeConfig();
@@ -287,11 +373,11 @@ void setup() {
     // Init auth before banner so banner can report user
     auth::begin();
     led::begin();
+    button::begin(onButtonShort, onButtonLong);
+    banner();
 #ifdef LCD_DISPLAY
     lcd::begin();
 #endif
-    button::begin(onButtonShort, onButtonLong);
-    banner();
 
     if (!storage::begin()) {
         // Without a card there is nothing to serve, but the network side still

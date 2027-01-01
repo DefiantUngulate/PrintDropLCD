@@ -107,6 +107,16 @@ board_defines = {
         ("USER_SETUP_LOADED", 1),
         # *MUST* set USE_HSPI_PORT with any recent espressif32 platform release or will hang at tft.init()
         ("USE_HSPI_PORT", 1),
+        # In many cases, descriptions like "up", "down", "normal", "inverted" are dependent on how the hardware 
+        # is installed and might differ, so allow redefining those terms in the UI, provide defaults here only 
+        # for the supported/desired options: LCD_ORIENT0 ... LCD_ORIENT3.  If none are defined, the UI will 
+        # present all 4 of them as numeric options, if ANY are defined, the UI will *only* expose those.
+        # These get stored in the NVS preferences, so are completely redefinable at runtime, this is only what
+        # will get set on factory reset/default.
+        ("LCD_ORIENT1",'\\"QWIIC connector down\\"'),
+        ("LCD_ORIENT3",'\\"QWIIC connector up\\"'),
+        # Default orientation (0..3) sent to tft.setRotation()
+        ("LCD_DEFAULT_ORIENT", 3),
 
         # Display driver and color/panel offsets (matches Setup209_LilyGo_T_Dongle_S3.h)
         ("ST7735_DRIVER", 1),

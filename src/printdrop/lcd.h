@@ -25,12 +25,18 @@ struct PortalState {
     size_t uploadSize		= 0;						// Approximate total size of upload file (includes http headers so always a bit high)
     size_t uploadProgress = 0;					// Cumulative bytes transferred for this upload
     unsigned long lastUploadEndMs = 0;	// Used to space out renderNow() updates
+    
+    // LCD configuration - these get initialized elsewhere
+    uint8_t lcdOrient = 0;
+    String lcdOrientTxt[4];
 };
 
 // Shared state accessible by WiFi, SD, and WebServer modules
 extern PortalState state;
 
 void renderNow(); // Call directly during active uploads for smooth progress updates
+bool saveLCDconfig(uint8_t lcdOrient, const String& lcdOrientTxt0, const String& lcdOrientTxt1, const String& lcdOrientTxt2, const String& lcdOrientTxt3);
+void resetLCDconfig();
 #endif
 
 void begin();
