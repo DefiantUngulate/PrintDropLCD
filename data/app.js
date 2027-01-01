@@ -145,6 +145,22 @@
   function typeLabel(k){
     return {gcode:'G-code',model:'3D model',folder:'Folder',archive:'Archive',image:'Image',spreadsheet:'Spreadsheet',pdf:'PDF',doc:'Document',file:'File'}[k]||'File';
   }
+  function waitForRebootAndReload() {
+    setTimeout(() => {
+      const iv = setInterval(async () => {
+        try {
+          const r = await fetch('/api/status', { cache: 'no-store', headers: withAuthHeaders() });
+          if (r.ok || r.status === 401) {
+            clearInterval(iv);
+            location.reload();
+          }
+        } catch {
+          // Device is still rebooting; keep waiting
+        }
+      }, 1500);
+    }, 2000);
+  }
+
   // inline SVG per kind (small, no external)
   function iconSVG(kind){
     const base='width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
@@ -265,6 +281,8 @@
       if(url==='/api/rename'){ const from=normPath(data.from), to=normPath(data.to); const fd=parentPath(from), td=parentPath(to); const fn=from.slice(from.lastIndexOf('/')+1), tn=to.slice(to.lastIndexOf('/')+1); const ent=(MOCK_FS[fd]||[]).find(e=>e.name===fn); if(!ent) return {ok:false,error:'Not found'}; if((MOCK_FS[td]||[]).some(e=>e.name===tn)) return {ok:false,error:'Destination exists'}; MOCK_FS[fd]=MOCK_FS[fd].filter(e=>e.name!==fn); if(!MOCK_FS[td]) MOCK_FS[td]=[]; MOCK_FS[td].push({name:tn,dir:ent.dir,size:ent.size}); if(ent.dir){ MOCK_FS[to]=MOCK_FS[from]||[]; delete MOCK_FS[from]; } return {ok:true}; }
       if(url==='/api/eject') return {ok:true};
       if(url==='/api/wifi') return {ok:true};
+      if(url==='/api/time') return { ok: true };
+      if(url==='/api/time/reset') return { ok: true };
       if(url==='/api/auth/set') return {ok:true};
       if(url==='/api/ota/sd') return {ok:true};
       return {ok:true};
@@ -280,6 +298,13 @@
   }
 
   // --- Status UI ---
+  function syncTzPreset() {
+    const preset = $('#tzPreset'), tz = $('#tzInfo');
+    if (!preset || !tz) return;
+    const val = tz.value.trim();
+    const match = [...preset.options].some(o => o.value === val);
+    preset.value = match ? val : '';
+  }
   function renderStatus(s){
     status=s;
     $('#versionBadge').textContent=s.version||'0.1.0';
@@ -298,6 +323,7 @@
     $('#kvRssi').textContent=rssiLabel(s.rssi);
     $('#kvMode').textContent=s.mode||'—';
     $('#kvUptime').textContent=fmtUptime(s.uptimeMs||0);
+    $('#kvTime').textContent = (s.time && s.time.current) ? s.time.current : '—';
     const usbMsg=$('#usbMsg');
     if(!s.usb) usbMsg.textContent='Unknown';
     else if(!s.usb.hostPresent) usbMsg.textContent='No printer connected — card not visible to a host.';
@@ -325,6 +351,15 @@
 		  const stMax = $('#storageMaxFile');
 		  if (stMax) stMax.textContent = `Max file size: ${fmtBytes(s.card.maxUploadBytes)}`;
 		}
+    if (s.time) {
+      const s1 = $('#ntpSrv1'), s2 = $('#ntpSrv2'), tz = $('#tzInfo');
+      if (s1 && document.activeElement !== s1 && !s1.value) s1.value = s.time.ntp1 || '';
+      if (s2 && document.activeElement !== s2 && !s2.value) s2.value = s.time.ntp2 || '';
+      if (tz && document.activeElement !== tz && !tz.value) {
+        tz.value = s.time.tz || '';
+        syncTzPreset();
+      }
+    }
     // auth indicator
     if(s.auth && s.auth.required){
       document.documentElement.setAttribute('data-auth','on');
@@ -901,6 +936,71 @@
     if(r.ok) toast('Settings saved — device rebooting…');
     else toast(r.error||'Save failed','error');
   });
+
+  // --- Time & NTP ---
+  const tzPreset = $('#tzPreset');
+  const tzInput  = $('#tzInfo');
+  if (tzPreset && tzInput) {
+    tzPreset.addEventListener('change', () => {
+      if (tzPreset.value) {
+        tzInput.value = tzPreset.value;
+      } else {
+        tzInput.focus();
+      }
+    });
+    tzInput.addEventListener('input', syncTzPreset);
+  }
+  const timeForm = $('#timeForm');
+  if (timeForm) {
+    timeForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const srv1 = $('#ntpSrv1').value.trim();
+      const srv2 = $('#ntpSrv2').value.trim();
+      const tz   = $('#tzInfo').value.trim();
+      if (!srv1) { toast('Primary NTP server is required', 'error'); return; }
+
+      const ok = await openModal({
+        title: 'Save time settings?',
+        msg: 'The device will reboot to apply the new NTP and timezone settings.',
+        okText: 'Save & reboot',
+        cancelText: 'Cancel'
+      });
+      if (!ok) return;
+
+      const btn = e.target.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      const r = await apiPostForm('/api/time', { srv1, srv2, tz });
+      btn.disabled = false; btn.textContent = 'Save & reboot';
+
+      if (r.ok) {
+        toast('Time settings saved — device rebooting…');
+        if (!useMock) waitForRebootAndReload();
+      } else {
+        toast(r.error || 'Failed to save time settings', 'error');
+      }
+    });
+  }
+
+  const timeResetBtn = $('#timeResetBtn');
+  if (timeResetBtn) {
+    timeResetBtn.addEventListener('click', async () => {
+      const ok = await openModal({
+        title: 'Reset time settings?',
+        msg: 'This will restore default NTP servers and timezone and reboot the device.',
+        okText: 'Reset & reboot',
+        cancelText: 'Cancel'
+      });
+      if (!ok) return;
+
+      const r = await apiPostForm('/api/time/reset', {});
+      if (r.ok) {
+        toast('Time settings reset — device rebooting…');
+        if (!useMock) waitForRebootAndReload();
+      } else {
+        toast(r.error || 'Reset failed', 'error');
+      }
+    });
+  }
 
   // --- Auth ---
   const authForm = $('#authForm');

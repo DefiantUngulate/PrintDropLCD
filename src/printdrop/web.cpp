@@ -275,6 +275,21 @@ void handleStatus() {
         if (sdAvail) { j += ",\"sdVersion\":\"" + jsonEscape(v) + "\""; }
     }
     j += "},";
+
+    String timeStr = "Not set";
+    struct tm timeinfo;
+    if (getLocalTime(&timeinfo, 0)) {
+        char buf[40];
+        strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S (%Z)", &timeinfo);
+        timeStr = buf;
+    }
+
+    j += "\"time\":{";
+    j +=   "\"current\":\"" + jsonEscape(timeStr)         + "\",";
+    j +=   "\"ntp1\":\"" + jsonEscape(net::ntpServer1) + "\",";
+    j +=   "\"ntp2\":\"" + jsonEscape(net::ntpServer2) + "\",";
+    j +=   "\"tz\":\""   + jsonEscape(net::tzInfo)     + "\"";
+    j += "},";
     j += "\"uptimeMs\":" + String(millis());
     j += "}";
     // Push to WS clients as well
@@ -689,6 +704,37 @@ void handleWifiSave() {
     wantReboot = true;
 }
 
+// --- API: Time & NTP -------------------------------------------------------
+
+void handleTimeSave() {
+    if (!requireAuth()) return;
+    String srv1 = server.hasArg("srv1") ? server.arg("srv1") : net::ntpServer1;
+    String srv2 = server.hasArg("srv2") ? server.arg("srv2") : net::ntpServer2;
+    String tz   = server.hasArg("tz")   ? server.arg("tz")   : net::tzInfo;
+
+    srv1.trim();
+    srv2.trim();
+    tz.trim();
+
+    if (srv1.isEmpty()) return sendError(400, "Primary NTP server is required");
+    if (!net::saveTimeConfig(tz, srv1, srv2)) {
+        return sendError(500, "Could not save time settings");
+    }
+
+    log("[time] updated NTP (%s, %s) and TZ (%s), rebooting", srv1.c_str(), srv2.c_str(), tz.c_str());
+    sendJson(200, "{\"ok\":true,\"rebooting\":true}");
+    wantReboot = true;
+}
+
+void handleTimeReset() {
+    if (!requireAuth()) return;
+    net::resetTimeConfig();
+    log("[time] reset time settings to defaults, rebooting");
+    sendJson(200, "{\"ok\":true,\"rebooting\":true}");
+    wantReboot = true;
+}
+
+
 // --- API: auth -------------------------------------------------------------
 
 void handleAuthStatus() {
@@ -815,6 +861,8 @@ bool begin() {
     server.on("/api/usb/reattach", HTTP_POST, handleReattach);
     server.on("/api/wifi/scan", HTTP_GET,  handleWifiScan);
     server.on("/api/wifi",      HTTP_POST, handleWifiSave);
+    server.on("/api/time",       HTTP_POST, handleTimeSave);
+    server.on("/api/time/reset", HTTP_POST, handleTimeReset);
     server.on("/api/upload",    HTTP_POST, handleUploadDone, handleUploadData);
     server.on("/api/auth/status", HTTP_GET,  handleAuthStatus);
     server.on("/api/auth/set",    HTTP_POST, handleAuthSet);

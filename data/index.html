@@ -119,6 +119,7 @@
           <dt>Signal</dt><dd id="kvRssi">—</dd>
           <dt>Mode</dt><dd id="kvMode">—</dd>
           <dt>Uptime</dt><dd id="kvUptime">—</dd>
+					<dt>Time</dt><dd id="kvTime">—</dd>
         </dl>
       </div>
       <div class="card">
@@ -135,6 +136,7 @@
     <div class="view__head"><h1 id="settings-heading" class="view__title">Settings</h1></div>
     <div class="tabs" role="tablist" aria-label="Settings sections">
       <button class="tabs__btn is-active" role="tab" aria-selected="true" data-tab="wifi" type="button">Wi-Fi</button>
+      <button type="button" class="tabs__btn" data-tab="time" role="tab" aria-selected="false">Time &amp; NTP</button>
       <button class="tabs__btn" role="tab" aria-selected="false" data-tab="auth" type="button">Web UI Login</button>
       <button class="tabs__btn" role="tab" aria-selected="false" data-tab="ota" type="button">Firmware (OTA)</button>
     </div>
@@ -162,6 +164,48 @@
       </form>
     </div>
     </div>
+		<div id="settings-tab-time" class="settings-tab" role="tabpanel">
+		  <h2>Time &amp; NTP</h2>
+		  <p class="muted muted--sm">Configure NTP servers and POSIX timezone string (e.g. <code>MST7MDT,M3.2.0,M11.1.0</code>).</p>
+		  <form id="timeForm" class="form">
+		    <label class="field">
+		      <span>Primary NTP Server</span>
+		      <input type="text" id="ntpSrv1" name="srv1" placeholder="pool.ntp.org" />
+		    </label>
+		    <label class="field">
+		      <span>Secondary NTP Server (Optional)</span>
+		      <input type="text" id="ntpSrv2" name="srv2" placeholder="time.nist.gov" />
+		    </label>
+		    <label class="field">
+		      <span>Timezone Preset</span>
+		      <select id="tzPreset">
+		        <option value="">Custom…</option>
+		        <option value="UTC0">UTC (UTC0)</option>
+		        <option value="EST5EDT,M3.2.0,M11.1.0">US Eastern (EST/EDT)</option>
+		        <option value="CST6CDT,M3.2.0,M11.1.0">US Central (CST/CDT)</option>
+		        <option value="MST7MDT,M3.2.0,M11.1.0">US Mountain (MST/MDT)</option>
+		        <option value="MST7">US Mountain — No DST / Arizona (MST)</option>
+		        <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific (PST/PDT)</option>
+		        <option value="AKST9AKDT,M3.2.0,M11.1.0">US Alaska (AKST/AKDT)</option>
+		        <option value="HST10">US Hawaii (HST)</option>
+		        <option value="GMT0BST,M3.5.0/1,M10.5.0">UK / London (GMT/BST)</option>
+		        <option value="CET-1CEST,M3.5.0,M10.5.0/3">Central Europe (CET/CEST)</option>
+		        <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Eastern Europe (EET/EEST)</option>
+		        <option value="JST-9">Japan (JST)</option>
+		        <option value="AEST-10AEDT,M10.1.0,M4.1.0/3">Australia Eastern (AEST/AEDT)</option>
+		        <option value="NZST-12NZDT,M9.5.0,M4.1.0/3">New Zealand (NZST/NZDT)</option>
+		      </select>
+		    </label>
+		    <label class="field">
+		      <span>POSIX Timezone</span>
+		      <input type="text" id="tzInfo" name="tz" placeholder="UTC0" />
+		    </label>
+		    <div class="form__actions">
+		      <button type="submit" class="btn btn--primary">Save time settings</button>
+		      <button type="button" id="timeResetBtn" class="btn btn--ghost">Reset defaults</button>
+		    </div>
+		  </form>
+		</div>
     <div id="settings-tab-auth" class="settings-tab" role="tabpanel">
     <div class="card" id="authCard">
       <h2 class="card__title">Web UI Login</h2>
