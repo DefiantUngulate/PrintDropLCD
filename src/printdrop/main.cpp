@@ -288,6 +288,9 @@ static void handleCommand(String line) {
         net::Config c; net::saveConfig(c);
         net::resetTimeConfig();
         auth::clear();
+#ifdef LCD_DISPLAY
+        lcd::resetLCDconfig();
+#endif
         Serial.println("factory reset - Wi-Fi + auth cleared, restarting");
         delay(300); ESP.restart();
 

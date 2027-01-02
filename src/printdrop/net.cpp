@@ -4,6 +4,8 @@
 #include <ESPmDNS.h>
 #include <WiFiUdp.h>
 #include <Preferences.h>
+#include <ImprovWiFiBLE.h>
+#include <NimBLEDevice.h>
 
 #include "config.h"
 #include "time.h"
@@ -25,6 +27,10 @@ namespace {
 Preferences prefs;
 Config      active;
 bool        apMode = false;
+
+ImprovWiFiBLE* improvBle = nullptr;
+bool           improvReboot  = false;
+uint32_t       improvRebootAt = 0;
 
 const char* kNamespace = "printdrop";
 
@@ -93,13 +99,47 @@ void syncTime() {
   Serial.println(tzInfo);
 }
 
+void onImprovConnected(const char* ssid, const char* password) {
+    log("[net] Improv BLE provisioned SSID \"%s\"", ssid);
+    Config c = active;
+    c.ssid      = ssid;
+    c.password  = password;
+    c.useStatic = false;
+    if (saveConfig(c)) {
+        // Schedule reboot in loop() so Improv finishes sending the redirect URL over BLE
+        improvReboot   = true;
+        improvRebootAt = millis() + 1500;
+    }
+}
+
+void startImprovBle() {
+    if (improvBle != nullptr) return;
+
+    improvBle = new ImprovWiFiBLE();
+    String redirectUrl = "http://" + active.hostname + ".local/";
+
+    improvBle->onImprovConnected(onImprovConnected);
+    improvBle->setDeviceInfo(
+        ImprovTypes::ChipFamily::CF_ESP32_S3,
+        PRINTDROP_NAME,
+        PRINTDROP_VERSION,
+        active.hostname.c_str(),
+        redirectUrl.c_str()
+    );
+    log("[net] Improv Wi-Fi BLE advertising started");
+}
+
+
 void startAccessPoint() {
     apMode = true;
-    WiFi.mode(WIFI_AP);
+    // WIFI_AP_STA allows Improv BLE to test STA connections while keeping the SoftAP alive
+    WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(AP_SSID_PREFIX, AP_PASSWORD);
     log("[net] access point \"%s\" up at %s",
         AP_SSID_PREFIX, WiFi.softAPIP().toString().c_str());
     log("[net] password: %s", AP_PASSWORD);
+
+    startImprovBle();
 }
 
 bool applyStaticIp(const Config& c) {
@@ -280,7 +320,7 @@ bool begin() {
     if (active.ssid.isEmpty()) {
         log("[net] no network configured");
         startAccessPoint();
-        startMdns(active.hostname);
+//XXX        startMdns(active.hostname);		// Should NOT start mDNS in AP mode, causes BLE conflicts
         startLlmnr(active.hostname);
 #ifdef LCD_DISPLAY
     		// Update LCD telemetry state directly
@@ -307,7 +347,7 @@ bool begin() {
         log("[net] could not join \"%s\"", active.ssid.c_str());
         WiFi.disconnect(true);
         startAccessPoint();
-        startMdns(active.hostname);
+//XXX        startMdns(active.hostname);		// Should NOT start mDNS in AP mode, causes BLE conflicts
         startLlmnr(active.hostname);
 #ifdef LCD_DISPLAY
     		// Update LCD telemetry state directly
@@ -347,6 +387,11 @@ bool begin() {
 
 void loop() {
     pollLlmnr(active.hostname);
+    if (improvReboot && (int32_t)(millis() - improvRebootAt) >= 0) {
+        log("[net] rebooting to apply Improv Wi-Fi settings...");
+        NimBLEDevice::deinit(true);
+        ESP.restart();
+    }
 }
 
 bool      isAccessPoint() { return apMode; }
