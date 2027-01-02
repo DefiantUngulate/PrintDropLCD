@@ -4,7 +4,13 @@
   'use strict';
 
   // --- Mock fallback when opened without device (file:// or no /api/status) ---
-  const MOCK_STATUS = {name:"PrintDropLCD",version:"0.1.0",hostname:"printdrop",ip:"192.168.1.50",ssid:"OfficeWifi",rssi:-52,mode:"sta",card:{present:true,totalBytes:31896633344,usedBytes:8421376000,freeBytes:23475257344},usb:{hostPresent:true,mediaPresent:true},uptimeMs:12345678};
+	const MOCK_STATUS = {
+	  name:"PrintDropLCD",version:"0.1.0",hostname:"printdrop",ip:"192.168.1.50",ssid:"OfficeWifi",rssi:-52,mode:"sta",
+	  card:{present:true,totalBytes:31896633344,usedBytes:8421376000,freeBytes:23475257344},
+	  usb:{hostPresent:true,mediaPresent:true},
+	  lcd:{orient:3,labels:["","QWIIC connector down","","QWIIC connector up"]},
+	  uptimeMs:12345678
+	};
   const MOCK_FS = {
     "/":[
       {name:"bracket.gcode",dir:false,size:8421376},
@@ -285,6 +291,19 @@
       if(url==='/api/time/reset') return { ok: true };
       if(url==='/api/auth/set') return {ok:true};
       if(url==='/api/ota/sd') return {ok:true};
+			if(url==='/api/lcd'){
+			  if(MOCK_STATUS.lcd){
+			    MOCK_STATUS.lcd.orient = Number(data.orient);
+			    if(data.txt0 !== undefined) MOCK_STATUS.lcd.labels = [data.txt0, data.txt1, data.txt2, data.txt3];
+			  }
+			if(url==='/api/lcd/reset'){
+			  if(MOCK_STATUS.lcd){
+			    MOCK_STATUS.lcd = {orient:3,labels:["","QWIIC connector down","","QWIIC connector up"]};
+			  }
+			  return {ok:true};
+			}
+  return {ok:true};
+}
       return {ok:true};
     }
     const r=await fetch(url,{method:'POST',headers:{...withAuthHeaders(),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data).toString()});
@@ -358,6 +377,41 @@
       if (tz && document.activeElement !== tz && !tz.value) {
         tz.value = s.time.tz || '';
         syncTzPreset();
+      }
+    }
+    // LCD settings
+    const lcdTabBtn = $('#lcdTabBtn');
+    if (s.lcd && lcdTabBtn) {
+      lcdTabBtn.classList.remove('hidden');
+      const sel = $('#lcdOrientSelect');
+      const labels = Array.isArray(s.lcd.labels) ? s.lcd.labels : ['', '', '', ''];
+      const hasCustom = labels.some(l => l && l.trim() !== '');
+
+      if (sel && document.activeElement !== sel) {
+        sel.innerHTML = '';
+        labels.forEach((lbl, idx) => {
+          const text = (lbl || '').trim();
+          // If any custom labels exist, only expose those; if none exist, expose all 4 as numeric
+          if (hasCustom && !text) return;
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          opt.textContent = hasCustom ? text : String(idx);
+          if (idx === s.lcd.orient) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+
+      const form = $('#lcdLabelsForm');
+      if (form && form.classList.contains('hidden')) {
+        for (let i = 0; i < 4; i++) {
+          const inp = $('#lcdTxt' + i);
+          if (inp) inp.value = labels[i] || '';
+        }
+      }
+    } else if (lcdTabBtn) {
+      lcdTabBtn.classList.add('hidden');
+      if (localStorage.getItem('printdrop.settingsTab') === 'lcd') {
+        showSettingsTab('wifi');
       }
     }
     // auth indicator
@@ -891,6 +945,93 @@
     else toast(r.error||'Eject failed','error');
   });
 
+  // --- LCD ---
+  const lcdOrientSelect = $('#lcdOrientSelect');
+  if (lcdOrientSelect) {
+    lcdOrientSelect.addEventListener('change', async e => {
+      const orient = e.target.value;
+      lcdOrientSelect.disabled = true;
+      const r = await apiPostForm('/api/lcd', { orient });
+      lcdOrientSelect.disabled = false;
+      if (r.ok) {
+        toast('LCD orientation updated');
+        refreshStatus();
+      } else {
+        toast(r.error || 'Failed to update orientation', 'error');
+      }
+    });
+  }
+
+  const lcdEditBtn = $('#lcdEditLabelsBtn');
+  const lcdCancelBtn = $('#lcdCancelLabelsBtn');
+  const lcdLabelsForm = $('#lcdLabelsForm');
+  if (lcdEditBtn && lcdLabelsForm) {
+    lcdEditBtn.addEventListener('click', () => {
+      const labels = (status && status.lcd && status.lcd.labels) || ['', '', '', ''];
+      for (let i = 0; i < 4; i++) {
+        const inp = $('#lcdTxt' + i);
+        if (inp) inp.value = labels[i] || '';
+      }
+      lcdLabelsForm.classList.remove('hidden');
+      lcdEditBtn.classList.add('hidden');
+    });
+  }
+  if (lcdCancelBtn && lcdLabelsForm && lcdEditBtn) {
+    lcdCancelBtn.addEventListener('click', () => {
+      lcdLabelsForm.classList.add('hidden');
+      lcdEditBtn.classList.remove('hidden');
+    });
+  }
+  if (lcdLabelsForm) {
+    lcdLabelsForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const orient = lcdOrientSelect ? lcdOrientSelect.value : String((status && status.lcd && status.lcd.orient) || 0);
+      const data = {
+        orient,
+        txt0: $('#lcdTxt0').value.trim(),
+        txt1: $('#lcdTxt1').value.trim(),
+        txt2: $('#lcdTxt2').value.trim(),
+        txt3: $('#lcdTxt3').value.trim(),
+      };
+      const btn = lcdLabelsForm.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      const r = await apiPostForm('/api/lcd', data);
+      btn.disabled = false; btn.textContent = 'Save labels';
+      if (r.ok) {
+        toast('LCD labels saved');
+        lcdLabelsForm.classList.add('hidden');
+        if (lcdEditBtn) lcdEditBtn.classList.remove('hidden');
+        refreshStatus();
+      } else {
+        toast(r.error || 'Failed to save labels', 'error');
+      }
+    });
+  const lcdResetBtn = $('#lcdResetBtn');
+  if (lcdResetBtn) {
+    lcdResetBtn.addEventListener('click', async () => {
+      const ok = await openModal({
+        title: 'Reset LCD settings?',
+        msg: 'This will restore the board default orientation and labels immediately.',
+        okText: 'Reset',
+        cancelText: 'Cancel'
+      });
+      if (!ok) return;
+
+      lcdResetBtn.disabled = true;
+      const r = await apiPostForm('/api/lcd/reset', {});
+      lcdResetBtn.disabled = false;
+
+      if (r.ok) {
+        toast('LCD settings reset to defaults');
+        if (lcdLabelsForm) lcdLabelsForm.classList.add('hidden');
+        if (lcdEditBtn) lcdEditBtn.classList.remove('hidden');
+        refreshStatus();
+      } else {
+        toast(r.error || 'Reset failed', 'error');
+      }
+    });
+  }
+  }
   // --- Wi-Fi ---
   $('#useStatic').addEventListener('change', e=>{ $('#staticFields').classList.toggle('hidden', !e.target.checked); });
   $('#scanBtn').addEventListener('click', async()=>{

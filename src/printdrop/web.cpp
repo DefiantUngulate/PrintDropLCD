@@ -186,6 +186,40 @@ void rejectOversizedUpload() {
     server.client().stop();
 }
 
+#ifdef LCD_DISPLAY
+void handleLcdSave() {
+    if (!requireAuth()) return;
+    if (!server.hasArg("orient")) return sendError(400, "Missing orient");
+
+    String oStr = server.arg("orient");
+    oStr.trim();
+    int oVal = oStr.toInt();
+    if (oVal < 0 || oVal > 3 || (oVal == 0 && oStr != "0")) {
+        return sendError(400, "Orientation must be 0..3");
+    }
+    uint8_t orient = static_cast<uint8_t>(oVal);
+
+    String t0 = server.hasArg("txt0") ? server.arg("txt0") : lcd::state.lcdOrientTxt[0];
+    String t1 = server.hasArg("txt1") ? server.arg("txt1") : lcd::state.lcdOrientTxt[1];
+    String t2 = server.hasArg("txt2") ? server.arg("txt2") : lcd::state.lcdOrientTxt[2];
+    String t3 = server.hasArg("txt3") ? server.arg("txt3") : lcd::state.lcdOrientTxt[3];
+
+    if (!lcd::saveLCDconfig(orient, t0, t1, t2, t3)) {
+        return sendError(500, "Could not save LCD settings");
+    }
+    sendOk();
+}
+
+void handleLcdReset() {
+    if (!requireAuth()) return;
+    lcd::resetLCDconfig();
+    log("[lcd] reset orientation and labels to defaults");
+    sendOk();
+}
+#endif
+
+
+
 // --- static UI from LittleFS ----------------------------------------------
 
 bool serveFromLittleFS(String path) {
@@ -290,6 +324,17 @@ void handleStatus() {
     j +=   "\"ntp2\":\"" + jsonEscape(net::ntpServer2) + "\",";
     j +=   "\"tz\":\""   + jsonEscape(net::tzInfo)     + "\"";
     j += "},";
+#ifdef LCD_DISPLAY
+    j += "\"lcd\":{";
+    j +=   "\"orient\":" + String(lcd::state.lcdOrient) + ",";
+    j +=   "\"labels\":[";
+    for (int i = 0; i < 4; ++i) {
+        if (i) j += ",";
+        j += "\"" + jsonEscape(lcd::state.lcdOrientTxt[i]) + "\"";
+    }
+    j +=   "]";
+    j += "},";
+#endif
     j += "\"uptimeMs\":" + String(millis());
     j += "}";
     // Push to WS clients as well
@@ -869,6 +914,10 @@ bool begin() {
     server.on("/api/ota/status",  HTTP_GET,  handleOtaStatus);
     server.on("/api/ota/sd",      HTTP_POST, handleOtaSDTrigger);
     server.on("/api/ota",         HTTP_POST, handleOtaUploadDone, handleOtaUploadData);
+#ifdef LCD_DISPLAY
+    server.on("/api/lcd",         HTTP_POST, handleLcdSave);
+    server.on("/api/lcd/reset",   HTTP_POST, handleLcdReset);
+#endif
 
     server.onNotFound(handleNotFound);
     server.begin();

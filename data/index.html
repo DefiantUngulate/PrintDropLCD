@@ -135,11 +135,49 @@
   <section id="view-settings" class="view" aria-labelledby="settings-heading">
     <div class="view__head"><h1 id="settings-heading" class="view__title">Settings</h1></div>
     <div class="tabs" role="tablist" aria-label="Settings sections">
+    	<button class="tabs__btn hidden" id="lcdTabBtn" type="button" role="tab" data-tab="lcd" aria-selected="false">LCD</button>
       <button class="tabs__btn is-active" role="tab" aria-selected="true" data-tab="wifi" type="button">Wi-Fi</button>
       <button type="button" class="tabs__btn" data-tab="time" role="tab" aria-selected="false">Time &amp; NTP</button>
       <button class="tabs__btn" role="tab" aria-selected="false" data-tab="auth" type="button">Web UI Login</button>
       <button class="tabs__btn" role="tab" aria-selected="false" data-tab="ota" type="button">Firmware (OTA)</button>
     </div>
+		<div id="settings-tab-lcd" class="settings-tab" role="tabpanel">
+		  <h2>LCD</h2>
+		  <p class="muted">Change screen orientation immediately or customize the orientation labels.</p>
+		
+		  <div class="field">
+		    <label for="lcdOrientSelect">Orientation</label>
+		    <select id="lcdOrientSelect"></select>
+		  </div>
+		
+		  <div style="margin-top: 1rem;">
+		    <button class="btn btn--secondary" type="button" id="lcdEditLabelsBtn">Edit orientation labels</button>
+		  </div>
+		
+		  <form id="lcdLabelsForm" class="hidden" style="margin-top: 1rem;">
+		    <div class="field">
+		      <label for="lcdTxt0">Orientation 0 label</label>
+		      <input id="lcdTxt0" type="text" placeholder="Leave blank to hide">
+		    </div>
+		    <div class="field">
+		      <label for="lcdTxt1">Orientation 1 label</label>
+		      <input id="lcdTxt1" type="text" placeholder="Leave blank to hide">
+		    </div>
+		    <div class="field">
+		      <label for="lcdTxt2">Orientation 2 label</label>
+		      <input id="lcdTxt2" type="text" placeholder="Leave blank to hide">
+		    </div>
+		    <div class="field">
+		      <label for="lcdTxt3">Orientation 3 label</label>
+		      <input id="lcdTxt3" type="text" placeholder="Leave blank to hide">
+		    </div>
+		    <div class="row-actions" style="margin-top: 1rem;">
+		      <button class="btn btn--primary" type="submit">Save labels</button>
+					<button class="btn btn--secondary" type="button" id="lcdResetBtn">Reset defaults</button>
+		      <button class="btn btn--ghost" type="button" id="lcdCancelLabelsBtn">Cancel</button>
+		    </div>
+		  </form>
+		</div>
     <div id="settings-tab-wifi" class="settings-tab is-active" role="tabpanel">
     <div class="card">
       <h2 class="card__title">Wi-Fi</h2>
