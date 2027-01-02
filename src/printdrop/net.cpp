@@ -320,7 +320,6 @@ bool begin() {
     if (active.ssid.isEmpty()) {
         log("[net] no network configured");
         startAccessPoint();
-//XXX        startMdns(active.hostname);		// Should NOT start mDNS in AP mode, causes BLE conflicts
         startLlmnr(active.hostname);
 #ifdef LCD_DISPLAY
     		// Update LCD telemetry state directly
@@ -347,7 +346,6 @@ bool begin() {
         log("[net] could not join \"%s\"", active.ssid.c_str());
         WiFi.disconnect(true);
         startAccessPoint();
-//XXX        startMdns(active.hostname);		// Should NOT start mDNS in AP mode, causes BLE conflicts
         startLlmnr(active.hostname);
 #ifdef LCD_DISPLAY
     		// Update LCD telemetry state directly
